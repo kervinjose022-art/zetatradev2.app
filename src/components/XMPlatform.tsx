@@ -55,6 +55,7 @@ import {
   db,
   handleFirestoreError,
   isFirebaseAdmin,
+  isVerifiedFirebaseAdmin,
   OperationType,
   signOutFirebaseAccount,
 } from '../firebase';
@@ -92,7 +93,7 @@ export const XMPlatform: React.FC = () => {
 
   // Firebase Admin auth readiness
   const [isFirebaseAdminReady, setIsFirebaseAdminReady] = useState(() =>
-    isFirebaseAdmin(auth.currentUser?.email)
+    isVerifiedFirebaseAdmin(auth.currentUser)
   );
 
   // Users & Auth
@@ -323,7 +324,7 @@ export const XMPlatform: React.FC = () => {
 
       const email = (fbUser.email || '').toLowerCase();
       const isAdm = isFirebaseAdmin(email);
-      setIsFirebaseAdminReady(isAdm);
+      setIsFirebaseAdminReady(isVerifiedFirebaseAdmin(fbUser));
 
       const userRef = doc(db, 'zetatrade_users', fbUser.uid);
       unsubUserDoc = onSnapshot(
@@ -397,7 +398,7 @@ export const XMPlatform: React.FC = () => {
   }, []);
 
   const fetchAdminCloudData = useCallback(async () => {
-    if (!auth.currentUser || !isFirebaseAdmin(auth.currentUser.email)) {
+    if (!isVerifiedFirebaseAdmin(auth.currentUser)) {
       return;
     }
     try {

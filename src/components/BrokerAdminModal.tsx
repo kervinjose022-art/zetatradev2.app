@@ -28,6 +28,8 @@ import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
   isFirebaseAdmin,
+  isVerifiedFirebaseAdmin,
+  mapFirebaseAuthError,
   signInWithGoogleAccount,
   signOutFirebaseAccount,
   verifyAdminPasscode,
@@ -63,10 +65,10 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
   onAddUser,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(
-    () => isAdminSession || isFirebaseAdmin(auth.currentUser?.email)
+    () => isAdminSession || isVerifiedFirebaseAdmin(auth.currentUser)
   );
   const [isFirebaseConnected, setIsFirebaseConnected] = useState(() =>
-    isFirebaseAdmin(auth.currentUser?.email)
+    isVerifiedFirebaseAdmin(auth.currentUser)
   );
   const [isExpanded, setIsExpanded] = useState(true);
   const [adminViewTab, setAdminViewTab] = useState<'users' | 'deposits'>('users');
@@ -85,7 +87,7 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
 
   React.useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
-      const adm = isFirebaseAdmin(fbUser?.email);
+      const adm = isVerifiedFirebaseAdmin(fbUser);
       setIsFirebaseConnected(adm);
       if (adm) {
         setIsAuthenticated(true);
@@ -255,8 +257,8 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                           setErrorMsg('La cuenta de Google seleccionada no es el Administrador autorizado.');
                           await signOutFirebaseAccount().catch(() => {});
                         }
-                      } catch {
-                        setErrorMsg('No se pudo conectar con Google Admin.');
+                      } catch (err) {
+                        setErrorMsg(mapFirebaseAuthError(err));
                       }
                     }}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer"
@@ -384,8 +386,8 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                       } else {
                         setErrorMsg('Esta cuenta de Google no es el Administrador autorizado.');
                       }
-                    } catch {
-                      setErrorMsg('No se pudo conectar con Google.');
+                    } catch (err) {
+                      setErrorMsg(mapFirebaseAuthError(err));
                     }
                   }}
                   className="w-full py-2.5 rounded-xl font-bold text-xs bg-white hover:bg-slate-100 text-slate-900 flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -418,8 +420,8 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                         setErrorMsg('Esta cuenta de Google no es el Administrador autorizado.');
                         await signOutFirebaseAccount().catch(() => {});
                       }
-                    } catch {
-                      setErrorMsg('No se pudo conectar con Google Admin.');
+                    } catch (err) {
+                      setErrorMsg(mapFirebaseAuthError(err));
                     }
                   }}
                   className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shrink-0 cursor-pointer flex items-center justify-center gap-1.5"

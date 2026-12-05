@@ -3,6 +3,7 @@ import { X, User, Mail, Lock, CheckCircle2, LogIn, UserPlus, Loader2 } from 'luc
 import {
   auth,
   isFirebaseAdmin,
+  mapFirebaseAuthError,
   signInWithEmailPassword,
   signInWithGoogleAccount,
   signUpWithEmailPassword,
@@ -35,33 +36,7 @@ interface BrokerAuthModalProps {
   onRegisterUser: (newUser: BrokerUser) => Promise<void> | void;
 }
 
-const mapAuthErrorMessage = (err: unknown): string => {
-  const code = (err as { code?: string })?.code || '';
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'Ya existe una cuenta registrada con este correo. Inicia sesión en su lugar.';
-    case 'auth/invalid-email':
-      return 'Ingresa un correo electrónico válido.';
-    case 'auth/weak-password':
-      return 'La contraseña debe tener al menos 6 caracteres.';
-    case 'auth/user-not-found':
-    case 'auth/wrong-password':
-    case 'auth/invalid-credential':
-      return 'Correo o contraseña incorrectos. Si eres nuevo, regístrate en "Crear Cuenta".';
-    case 'auth/operation-not-allowed':
-      return 'El acceso con correo/clave aún no está activado en Firebase Auth. Usa "Continuar con Google (Nube Firebase)" o actívalo en Firebase Console.';
-    case 'auth/unauthorized-domain':
-      return 'Este dominio no está autorizado en Firebase Authentication.';
-    case 'auth/too-many-requests':
-      return 'Demasiados intentos seguidos. Espera unos segundos e intenta de nuevo.';
-    case 'auth/popup-closed-by-user':
-      return 'Se cerró la ventana de Google antes de completar el inicio de sesión.';
-    default:
-      return err instanceof Error && err.message
-        ? err.message
-        : 'No se pudo completar la autenticación. Intenta nuevamente.';
-  }
-};
+const mapAuthErrorMessage = (err: unknown): string => mapFirebaseAuthError(err);
 
 export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
   isOpen,

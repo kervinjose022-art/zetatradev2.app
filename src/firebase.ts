@@ -35,6 +35,50 @@ export function isFirebaseAdmin(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === ADMIN_EMAIL);
 }
 
+export function isVerifiedFirebaseAdmin(
+  user?: { email?: string | null; emailVerified?: boolean } | null
+): boolean {
+  return Boolean(user && isFirebaseAdmin(user.email) && user.emailVerified);
+}
+
+export function mapFirebaseAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Ya existe una cuenta registrada con este correo. Inicia sesión en su lugar.';
+    case 'auth/invalid-email':
+      return 'Ingresa un correo electrónico válido.';
+    case 'auth/weak-password':
+      return 'La contraseña debe tener al menos 6 caracteres.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Correo o contraseña incorrectos. Si eres nuevo, regístrate en "Crear Cuenta".';
+    case 'auth/operation-not-allowed':
+      return `Este método de acceso no está habilitado en Firebase (${firebaseConfig.projectId}). Actívalo en Firebase Console → Authentication → Sign-in method.`;
+    case 'auth/unauthorized-domain':
+      return `El dominio "${host}" no está autorizado en Firebase (${firebaseConfig.projectId}). Agrégalo en Authentication → Settings → Dominios autorizados.`;
+    case 'auth/popup-blocked':
+      return 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes (pop-ups) e intenta de nuevo.';
+    case 'auth/cancelled-popup-request':
+      return 'Se canceló la ventana anterior. Intenta nuevamente.';
+    case 'auth/too-many-requests':
+      return 'Demasiados intentos seguidos. Espera unos segundos e intenta de nuevo.';
+    case 'auth/popup-closed-by-user':
+      return 'Se cerró la ventana de Google antes de completar el inicio de sesión.';
+    case 'auth/network-request-failed':
+      return 'Error de red al conectar con Firebase. Revisa tu internet e intenta de nuevo.';
+    default:
+      if (err instanceof Error && err.message) {
+        return code ? `${err.message} (${code})` : err.message;
+      }
+      return code
+        ? `No se pudo completar la autenticación (${code}).`
+        : 'No se pudo completar la autenticación. Intenta nuevamente.';
+  }
+}
+
 export async function verifyAdminPasscode(email: string, password: string): Promise<boolean> {
   if (!isFirebaseAdmin(email)) return false;
   const encoder = new TextEncoder();
