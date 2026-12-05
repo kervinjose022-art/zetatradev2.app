@@ -1,0 +1,295 @@
+{
+  "entities": {
+    "ZetaTradeUser": {
+      "title": "ZetaTradeUser",
+      "description": "Registered trader account in ZetaTrade broker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "realBalance": { "type": "number" },
+        "demoBalance": { "type": "number" },
+        "totalProfit": { "type": "number" },
+        "totalLoss": { "type": "number" },
+        "role": { "type": "string", "enum": ["user", "vip", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "tradesCount": { "type": "number" },
+        "wonTradesCount": { "type": "number" }
+      },
+      "required": ["id", "name", "email", "realBalance", "demoBalance", "role", "status", "createdAt"]
+    },
+    "ZetaTradeDeposit": {
+      "title": "ZetaTradeDeposit",
+      "description": "Deposit request with payment receipt capture submitted by a ZetaTrade user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["usdt", "binance", "pagomovil"] },
+        "reference": { "type": "string", "maxLength": 120 },
+        "receiptImage": { "type": "string", "maxLength": 450000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "userName", "userEmail", "amount", "method", "receiptImage", "status", "createdAt"]
+    },
+    "ZetaMallProduct": {
+      "title": "ZetaMallProduct",
+      "description": "Product listed in the ZetaMall online store catalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 180 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "discountPct": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "images": { "type": "array" },
+        "colors": { "type": "array" },
+        "sizes": { "type": "array" },
+        "stock": { "type": "number" },
+        "soldCount": { "type": "number" },
+        "isFlashDeal": { "type": "boolean" },
+        "isBestSeller": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "isFeaturedInBanner": { "type": "boolean" },
+        "wholesaleTiers": { "type": "array" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "features": { "type": "array" }
+      },
+      "required": ["id", "name", "category", "price"]
+    },
+    "ZetaMallOrder": {
+      "title": "ZetaMallOrder",
+      "description": "Customer order placed in ZetaMall.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "shippingAddress": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "shippingCost": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pendiente", "procesando", "pagado", "enviado", "entregado", "cancelado"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "customerName", "customerPhone", "total", "status", "createdAt"]
+    },
+    "ZetaMallCustomer": {
+      "title": "ZetaMallCustomer",
+      "description": "Registered customer profile in ZetaMall.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "registeredAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "email", "role", "createdAt"]
+    },
+    "WarCityAccount": {
+      "title": "WarCityAccount",
+      "description": "Private persistent MMORPG character progress and vault data for WarCity.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 36 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "heroClass": { "type": "string", "enum": ["guerrero", "mago", "summoner", "ninja", "dark_wizard", "ladron", "sura", "caballero", "arquero"] },
+        "kingdom": { "type": "string", "enum": ["fuego", "agua", "tierra", "aire"] },
+        "level": { "type": "number" },
+        "coins": { "type": "number" },
+        "equippedArmor": { "type": "string", "maxLength": 40 },
+        "equippedWeapon": { "type": "string", "maxLength": 40 },
+        "currentMap": { "type": "string", "enum": ["yermo", "ruinas_rojas", "abismo_helado"] },
+        "clanName": { "type": "string", "maxLength": 32 },
+        "vipTier": { "type": "string", "enum": ["none", "iniciado", "veterano", "comandante", "leyenda"] },
+        "chatTitle": { "type": "string", "maxLength": 24 },
+        "isAdmin": { "type": "boolean" },
+        "saveJson": { "type": "string", "maxLength": 60000 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "playerName", "gender", "heroClass", "level", "saveJson", "updatedAt"]
+    },
+    "WarCityPlayer": {
+      "title": "WarCityPlayer",
+      "description": "Public real-time 3D presence record for online players in WarCity.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 36 },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "heroClass": { "type": "string", "enum": ["guerrero", "mago", "summoner", "ninja", "dark_wizard", "ladron", "sura", "caballero", "arquero"] },
+        "kingdom": { "type": "string", "enum": ["fuego", "agua", "tierra", "aire"] },
+        "level": { "type": "number" },
+        "armorId": { "type": "string", "maxLength": 40 },
+        "weaponId": { "type": "string", "maxLength": 40 },
+        "horseId": { "type": "string", "maxLength": 32 },
+        "isMounted": { "type": "boolean" },
+        "mapId": { "type": "string", "enum": ["yermo", "ruinas_rojas", "abismo_helado"] },
+        "x": { "type": "number" },
+        "z": { "type": "number" },
+        "yOffset": { "type": "number" },
+        "yaw": { "type": "number" },
+        "clanName": { "type": "string", "maxLength": 32 },
+        "vipTier": { "type": "string", "enum": ["none", "iniciado", "veterano", "comandante", "leyenda"] },
+        "chatTitle": { "type": "string", "maxLength": 24 },
+        "isAdmin": { "type": "boolean" },
+        "isFlying": { "type": "boolean" },
+        "speechText": { "type": "string", "maxLength": 90 },
+        "speechAt": { "type": "number" },
+        "lastSeen": { "type": "number" }
+      },
+      "required": ["uid", "name", "gender", "heroClass", "level", "armorId", "weaponId", "mapId", "x", "z", "yaw", "lastSeen"]
+    },
+    "WarCityChatMessage": {
+      "title": "WarCityChatMessage",
+      "description": "Real-time online chat message in WarCity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 36 },
+        "senderTitle": { "type": "string", "maxLength": 24 },
+        "senderLevel": { "type": "number" },
+        "kingdom": { "type": "string", "enum": ["fuego", "agua", "tierra", "aire"] },
+        "clanName": { "type": "string", "maxLength": 32 },
+        "channel": { "type": "string", "enum": ["global", "clan", "trade"] },
+        "text": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "uid", "senderName", "senderLevel", "channel", "text", "createdAt"]
+    },
+    "WarCityInteraction": {
+      "title": "WarCityInteraction",
+      "description": "Player-to-player party, duel, clan, trade, whisper, or cross-kingdom RvR combat event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fromUid": { "type": "string", "maxLength": 128 },
+        "fromName": { "type": "string", "maxLength": 36 },
+        "fromLevel": { "type": "number" },
+        "fromKingdom": { "type": "string", "enum": ["fuego", "agua", "tierra", "aire"] },
+        "toUid": { "type": "string", "maxLength": 128 },
+        "toName": { "type": "string", "maxLength": 36 },
+        "type": { "type": "string", "enum": ["party", "duel", "clan", "trade", "whisper", "pvp_hit"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled"] },
+        "payloadText": { "type": "string", "maxLength": 240 },
+        "offerCoins": { "type": "number" },
+        "offerItemId": { "type": "string", "maxLength": 40 },
+        "damage": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "fromUid", "fromName", "toUid", "toName", "type", "status", "createdAt"]
+    },
+    "WarCityTierRequest": {
+      "title": "WarCityTierRequest",
+      "description": "USDT BEP-20 level package payment proof submitted during registration or upgrade for admin approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 36 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "heroClass": { "type": "string", "enum": ["guerrero", "mago", "summoner", "ninja", "dark_wizard", "ladron", "sura", "caballero", "arquero"] },
+        "requestedLevel": { "type": "number" },
+        "priceUsdt": { "type": "number" },
+        "walletAddress": { "type": "string", "maxLength": 80 },
+        "txHash": { "type": "string", "maxLength": 140 },
+        "receiptImage": { "type": "string", "maxLength": 450000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "playerName", "email", "heroClass", "requestedLevel", "priceUsdt", "walletAddress", "receiptImage", "status", "createdAt"]
+    },
+    "WarCityWithdrawal": {
+      "title": "WarCityWithdrawal",
+      "description": "Player Yuanes withdrawal request reviewed by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 36 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "amountYuanes": { "type": "number" },
+        "walletAddress": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "playerName", "email", "amountYuanes", "walletAddress", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/zetatrade_users/{userId}": {
+      "schema": { "$ref": "#/entities/ZetaTradeUser" },
+      "description": "ZetaTrade registered trader accounts synced across devices."
+    },
+    "/zetatrade_deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/ZetaTradeDeposit" },
+      "description": "ZetaTrade deposit requests and payment receipt captures."
+    },
+    "/zetamall_products/{productId}": {
+      "schema": { "$ref": "#/entities/ZetaMallProduct" },
+      "description": "ZetaMall public catalog products managed by admin."
+    },
+    "/zetamall_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ZetaMallOrder" },
+      "description": "ZetaMall customer orders."
+    },
+    "/zetamall_customers/{customerId}": {
+      "schema": { "$ref": "#/entities/ZetaMallCustomer" },
+      "description": "ZetaMall registered customers."
+    },
+    "/warcity_accounts/{userId}": {
+      "schema": { "$ref": "#/entities/WarCityAccount" },
+      "description": "WarCity MMORPG character save and vault storage per user."
+    },
+    "/warcity_players/{userId}": {
+      "schema": { "$ref": "#/entities/WarCityPlayer" },
+      "description": "Public real-time 3D player presence in WarCity."
+    },
+    "/warcity_chat/{msgId}": {
+      "schema": { "$ref": "#/entities/WarCityChatMessage" },
+      "description": "Global, clan, and trade chat messages in WarCity."
+    },
+    "/warcity_interactions/{interactionId}": {
+      "schema": { "$ref": "#/entities/WarCityInteraction" },
+      "description": "Party, duel, clan, trade, and whisper invitations between WarCity players."
+    },
+    "/warcity_tier_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/WarCityTierRequest" },
+      "description": "USDT BEP-20 level package requests and payment proofs for admin review."
+    },
+    "/warcity_withdrawals/{requestId}": {
+      "schema": { "$ref": "#/entities/WarCityWithdrawal" },
+      "description": "Player Yuanes withdrawal requests and admin approval statuses."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ZetaTrade",
+  "description": "ZetaTrade: Plataforma profesional de criptomonedas, contratos, spot y señales diarias automáticas con ejecución instantánea.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

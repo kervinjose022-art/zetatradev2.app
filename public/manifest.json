@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "WARCITY: Reinos de Hierro",
+  "short_name": "WARCITY",
+  "description": "MMORPG 3D Online estilo Metin2 y MU. Crea tu personaje, mina hierro, forja armaduras y conquista los 4 Reinos Elementales.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0c0b",
+  "theme_color": "#0d0c0b",
+  "icons": [
+    {
+      "src": "/warcity-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/warcity-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
+
