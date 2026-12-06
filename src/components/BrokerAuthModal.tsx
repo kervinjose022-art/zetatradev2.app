@@ -10,9 +10,9 @@ import {
   verifyAdminPasscode,
 } from '../firebase';
 import {
-  COUNTRY_TIMEZONE_OPTIONS,
   detectUserCountryAndTimezone,
   formatTimeInTimezone,
+  getCountrySelectOptions,
   getSignalWindowForToday,
   getUtcOffsetLabel,
   resolveCountryForTimezone,
@@ -60,16 +60,22 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedTimezone, setSelectedTimezone] = useState<string>(
-    () => detectUserCountryAndTimezone().timezone
-  );
+  const [selectedPref, setSelectedPref] = useState<{ country: string; timezone: string }>(() => {
+    const detected = detectUserCountryAndTimezone();
+    return { country: detected.country, timezone: detected.timezone };
+  });
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedCountryOpt = useMemo(
-    () => resolveCountryForTimezone(selectedTimezone),
-    [selectedTimezone]
+    () => resolveCountryForTimezone(selectedPref.timezone, selectedPref.country),
+    [selectedPref.timezone, selectedPref.country]
+  );
+
+  const countryOptions = useMemo(
+    () => getCountrySelectOptions(selectedCountryOpt.timezone, selectedCountryOpt.country),
+    [selectedCountryOpt.timezone, selectedCountryOpt.country]
   );
 
   const localSignalPreview = useMemo(() => {
@@ -80,7 +86,12 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
       { hour: 17, minute: 0 },
     ];
     return baseSlots
-      .map((s) => formatTimeInTimezone(getSignalWindowForToday(s, now).startUtcMs, selectedCountryOpt.timezone))
+      .map((s) =>
+        formatTimeInTimezone(
+          getSignalWindowForToday(s, now, selectedCountryOpt.timezone).startUtcMs,
+          selectedCountryOpt.timezone
+        )
+      )
       .join(' · ');
   }, [selectedCountryOpt.timezone]);
 
@@ -413,19 +424,26 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
                 <div className="relative">
                   <Globe className="absolute left-3 top-3 w-4 h-4 text-emerald-400 pointer-events-none" />
                   <select
-                    value={selectedCountryOpt.timezone}
-                    onChange={(e) => setSelectedTimezone(e.target.value)}
+                    value={`${selectedCountryOpt.country}:::${selectedCountryOpt.timezone}`}
+                    onChange={(e) => {
+                      const [country, timezone] = e.target.value.split(':::');
+                      const resolved = resolveCountryForTimezone(timezone, country);
+                      setSelectedPref({ country: resolved.country, timezone: resolved.timezone });
+                    }}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
                   >
-                    {COUNTRY_TIMEZONE_OPTIONS.map((opt) => (
-                      <option key={`${opt.country}-${opt.timezone}`} value={opt.timezone}>
+                    {countryOptions.map((opt) => (
+                      <option
+                        key={`${opt.country}-${opt.timezone}`}
+                        value={`${opt.country}:::${opt.timezone}`}
+                      >
                         {opt.flag} {opt.country} ({getUtcOffsetLabel(opt.timezone)})
                       </option>
                     ))}
                   </select>
                 </div>
                 <p className="text-[11px] text-emerald-300/90 mt-1 font-mono">
-                  Señales en {selectedCountryOpt.country}: {localSignalPreview}
+                  Señales en {selectedCountryOpt.country} ({getUtcOffsetLabel(selectedCountryOpt.timezone)}): {localSignalPreview}
                 </p>
               </div>
             </>

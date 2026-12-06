@@ -95,7 +95,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
 
   const nowDate = new Date(effectiveNowMs);
   const localSlotTimes = DAILY_SIGNAL_SLOTS.map((s) =>
-    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs, userTimezone)
   );
   const announcements = [
     'Planes $100, $200, $300, $400 y $500 · Ganancia 5% diaria dividida en 3 señales · Recuperación en 20 días.',
@@ -105,7 +105,9 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
 
   const nextAvailableSlot =
     DAILY_SIGNAL_SLOTS.find(
-      (s) => !claimedSignals[s.id] && effectiveNowMs >= getSignalWindowForToday(s, nowDate).startUtcMs
+      (s) =>
+        !claimedSignals[s.id] &&
+        effectiveNowMs >= getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs
     ) ||
     DAILY_SIGNAL_SLOTS.find((s) => !claimedSignals[s.id]) ||
     DAILY_SIGNAL_SLOTS[0];
@@ -325,7 +327,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {DAILY_SIGNAL_SLOTS.map((slot) => {
                 const claimed = claimedSignals[slot.id];
-                const { startUtcMs, endUtcMs } = getSignalWindowForToday(slot, nowDate);
+                const { startUtcMs, endUtcMs } = getSignalWindowForToday(slot, nowDate, userTimezone);
                 const localTimeLabel = formatTimeInTimezone(startUtcMs, userTimezone);
                 const isLive = effectiveNowMs >= startUtcMs && effectiveNowMs < endUtcMs;
                 const isReady = effectiveNowMs >= startUtcMs;

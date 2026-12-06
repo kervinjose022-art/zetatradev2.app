@@ -58,7 +58,7 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
   const effectiveNowMs = nowMs ?? Date.now();
   const nowDate = new Date(effectiveNowMs);
   const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
-    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs, userTimezone)
   );
   const tzOffsetLabel = getUtcOffsetLabel(userTimezone, nowDate);
 
@@ -244,7 +244,7 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
           <div className="space-y-2.5">
             {DAILY_SIGNAL_SLOTS.map((slot) => {
               const claimed = claimedSignals[slot.id];
-              const { startUtcMs, endUtcMs } = getSignalWindowForToday(slot, nowDate);
+              const { startUtcMs, endUtcMs } = getSignalWindowForToday(slot, nowDate, userTimezone);
               const localTimeLabel = formatTimeInTimezone(startUtcMs, userTimezone);
               const isWindowOpen = effectiveNowMs >= startUtcMs && effectiveNowMs < endUtcMs;
               const isPast = effectiveNowMs >= endUtcMs;

@@ -173,7 +173,7 @@ export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
 
   if (!isOpen || !slot) return null;
 
-  const { startUtcMs } = getSignalWindowForToday(slot, new Date(effectiveNowMs));
+  const { startUtcMs } = getSignalWindowForToday(slot, new Date(effectiveNowMs), userTimezone);
   const localSignalTime = formatTimeInTimezone(startUtcMs, userTimezone);
   const tzOffsetLabel = getUtcOffsetLabel(userTimezone, new Date(effectiveNowMs));
   const isSignalUnlocked = effectiveNowMs >= startUtcMs;

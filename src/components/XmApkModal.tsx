@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Download, 
-  Copy, 
-  Check, 
-  Edit2, 
-  Save, 
-  ExternalLink 
+import {
+  X,
+  Download,
+  Copy,
+  Check,
+  Edit2,
+  Save,
 } from 'lucide-react';
 
 interface XmApkModalProps {
@@ -15,13 +14,24 @@ interface XmApkModalProps {
   appUrl?: string;
 }
 
-const DEFAULT_APK_URL = 'https://zetatrade.vercel.app/ZetaTrade.apk';
+const getDefaultApkUrl = () => {
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
+    return `${window.location.origin}/ZetaTrade.apk`;
+  }
+  return 'https://zetatradeapp.vercel.app/ZetaTrade.apk';
+};
+
+const DEFAULT_APK_URL = getDefaultApkUrl();
 
 export const XmApkModal: React.FC<XmApkModalProps> = ({ isOpen, onClose }) => {
   const [apkUrl, setApkUrl] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('zetatrade_apk_url');
-      if (!saved || saved.includes('webintoapp.com')) {
+      if (
+        !saved ||
+        saved.includes('webintoapp.com') ||
+        saved === 'https://zetatrade.vercel.app/ZetaTrade.apk'
+      ) {
         return DEFAULT_APK_URL;
       }
       return saved;
@@ -33,6 +43,7 @@ export const XmApkModal: React.FC<XmApkModalProps> = ({ isOpen, onClose }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [tempUrl, setTempUrl] = useState(apkUrl);
   const [copied, setCopied] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   if (!isOpen) return null;
 
@@ -40,6 +51,7 @@ export const XmApkModal: React.FC<XmApkModalProps> = ({ isOpen, onClose }) => {
     const trimmed = tempUrl.trim();
     if (trimmed) {
       setApkUrl(trimmed);
+      setDownloadError('');
       try {
         localStorage.setItem('zetatrade_apk_url', trimmed);
       } catch {}
@@ -55,19 +67,41 @@ export const XmApkModal: React.FC<XmApkModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleDownload = () => {
-    if (apkUrl && (apkUrl.startsWith('http') || apkUrl.startsWith('/'))) {
-      const link = document.createElement('a');
-      link.href = apkUrl;
-      link.setAttribute('download', 'ZetaTrade.apk');
-      link.rel = 'noopener noreferrer';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(onClose, 250);
-    } else {
+  const handleDownload = async () => {
+    setDownloadError('');
+    if (!apkUrl || (!apkUrl.startsWith('http') && !apkUrl.startsWith('/'))) {
       setIsEditing(true);
+      return;
     }
+
+    // Si apunta a nuestro dominio o ruta relativa, verificamos que el archivo .apk exista y no devuelva HTML
+    const isSameOrigin =
+      apkUrl.startsWith('/') ||
+      (typeof window !== 'undefined' && apkUrl.startsWith(window.location.origin));
+
+    if (isSameOrigin) {
+      try {
+        const res = await fetch(apkUrl, { method: 'HEAD' });
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || contentType.includes('text/html')) {
+          setDownloadError(
+            'Aún falta subir tu archivo ZetaTrade.apk en la carpeta public/ de GitHub.'
+          );
+          return;
+        }
+      } catch {
+        // Si falla el HEAD, continuamos con la descarga directa
+      }
+    }
+
+    const link = document.createElement('a');
+    link.href = apkUrl;
+    link.setAttribute('download', 'ZetaTrade.apk');
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(onClose, 250);
   };
 
   return (
@@ -171,6 +205,12 @@ export const XmApkModal: React.FC<XmApkModalProps> = ({ isOpen, onClose }) => {
             <Download className="w-4 h-4 stroke-[2.5]" />
             <span>Descargar Archivo APK (.apk)</span>
           </button>
+
+          {downloadError && (
+            <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 leading-relaxed">
+              {downloadError}
+            </p>
+          )}
 
           {/* Pie de modal */}
           <div className="pt-0.5 text-center text-[10px] text-slate-500 font-mono">

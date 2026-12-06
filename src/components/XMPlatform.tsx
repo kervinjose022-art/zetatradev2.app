@@ -62,8 +62,8 @@ import {
 import {
   detectUserCountryAndTimezone,
   formatTimeInTimezone,
-  getMasterTradingDayKey,
   getSignalWindowForToday,
+  getTradingDayKey,
   resolveCountryForTimezone,
 } from '../utils/timezones';
 
@@ -76,7 +76,24 @@ interface AccountingEntry {
   timestamp: string;
 }
 
-const getTodayStorageKey = (): string => getMasterTradingDayKey(new Date());
+const getInitialActiveTimezone = (): string => {
+  try {
+    const userRaw = localStorage.getItem('zetatrade_current_user_v2');
+    if (userRaw) {
+      const u = JSON.parse(userRaw) as BrokerUser;
+      if (u?.timezone) return resolveCountryForTimezone(u.timezone, u.country).timezone;
+    }
+    const prefRaw = localStorage.getItem('zetatrade_country_pref_v1');
+    if (prefRaw) {
+      const p = JSON.parse(prefRaw) as { timezone?: string; country?: string };
+      if (p?.timezone) return resolveCountryForTimezone(p.timezone, p.country).timezone;
+    }
+  } catch {}
+  return detectUserCountryAndTimezone().timezone;
+};
+
+const getTodayStorageKey = (): string =>
+  getTradingDayKey(new Date(), getInitialActiveTimezone());
 
 export const XMPlatform: React.FC = () => {
   // Bottom 5 tabs: 'inicio' | 'mercados' | 'contrato' | 'spot' | 'activos'
@@ -228,7 +245,8 @@ export const XMPlatform: React.FC = () => {
   });
 
   const activeCountryOpt = resolveCountryForTimezone(
-    currentUser?.timezone || guestCountryPref.timezone
+    currentUser?.timezone || guestCountryPref.timezone,
+    currentUser?.country || guestCountryPref.country
   );
   const activeTimezone = activeCountryOpt.timezone;
   const activeCountry = currentUser?.country || activeCountryOpt.country;
@@ -241,31 +259,44 @@ export const XMPlatform: React.FC = () => {
     return () => clearInterval(tickId);
   }, []);
 
-  const tradingDayKey = getMasterTradingDayKey(new Date(nowMs));
+  const tradingDayKey = getTradingDayKey(new Date(nowMs), activeTimezone);
   const prevTradingDayKeyRef = React.useRef<string>(tradingDayKey);
+
+  // Sync claimed signals to localStorage only when day key has finished rolling over
+  useEffect(() => {
+    if (prevTradingDayKeyRef.current !== tradingDayKey) return;
+    try {
+      localStorage.setItem(tradingDayKey, JSON.stringify(claimedSignals));
+    } catch {}
+  }, [claimedSignals, tradingDayKey]);
 
   useEffect(() => {
     if (prevTradingDayKeyRef.current !== tradingDayKey) {
       prevTradingDayKeyRef.current = tradingDayKey;
-      setClaimedSignals({});
+      try {
+        const saved = localStorage.getItem(tradingDayKey);
+        setClaimedSignals(saved ? JSON.parse(saved) : {});
+      } catch {
+        setClaimedSignals({});
+      }
       setDismissedSlotsThisSession({});
     }
   }, [tradingDayKey]);
 
-  // Scheduled Daily Signal Checker (exact master UTC windows converted to any registered country)
+  // Scheduled Daily Signal Checker (exact 10:00 AM, 3:00 PM & 5:00 PM in each user's registered country)
   useEffect(() => {
     if (isSignalModalOpen || realBalance <= 0) return;
     const nowDate = new Date(nowMs);
     const matchingSlot = DAILY_SIGNAL_SLOTS.find((s) => {
       if (claimedSignals[s.id] || dismissedSlotsThisSession[s.id]) return false;
-      const { startUtcMs, endUtcMs } = getSignalWindowForToday(s, nowDate);
+      const { startUtcMs, endUtcMs } = getSignalWindowForToday(s, nowDate, activeTimezone);
       return nowMs >= startUtcMs && nowMs < endUtcMs;
     });
     if (matchingSlot) {
       setActiveSignalSlot(matchingSlot);
       setIsSignalModalOpen(true);
     }
-  }, [nowMs, claimedSignals, dismissedSlotsThisSession, isSignalModalOpen, realBalance]);
+  }, [nowMs, activeTimezone, claimedSignals, dismissedSlotsThisSession, isSignalModalOpen, realBalance]);
 
   // Sync to localStorage
   useEffect(() => {
@@ -296,12 +327,6 @@ export const XMPlatform: React.FC = () => {
       localStorage.setItem('zetatrade_accounting_v2', JSON.stringify(accountingEntries));
     } catch {}
   }, [accountingEntries]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(tradingDayKey, JSON.stringify(claimedSignals));
-    } catch {}
-  }, [claimedSignals, tradingDayKey]);
 
   // Helper to persist a ZetaTrade user to Firestore when authenticated
   const syncTraderToFirestore = async (user: BrokerUser, throwOnError = false) => {
@@ -775,7 +800,7 @@ export const XMPlatform: React.FC = () => {
   const unclaimedReadyCount =
     realBalance > 0
       ? DAILY_SIGNAL_SLOTS.filter((s) => {
-          const { startUtcMs } = getSignalWindowForToday(s, new Date(nowMs));
+          const { startUtcMs } = getSignalWindowForToday(s, new Date(nowMs), activeTimezone);
           return !claimedSignals[s.id] && nowMs >= startUtcMs;
         }).length
       : 0;
@@ -858,7 +883,10 @@ export const XMPlatform: React.FC = () => {
             onClick={() => {
               const nowDate = new Date(nowMs);
               const times = DAILY_SIGNAL_SLOTS.map((s) =>
-                formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, activeTimezone)
+                formatTimeInTimezone(
+                  getSignalWindowForToday(s, nowDate, activeTimezone).startUtcMs,
+                  activeTimezone
+                )
               );
               showToast(
                 `Soporte ZetaTrade activo. Señales (${activeCountry}): ${times[0]}, ${times[1]} y ${times[2]}.`

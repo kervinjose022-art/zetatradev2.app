@@ -19,9 +19,9 @@ import { BrokerDepositRequest } from './BrokerDepositModal';
 import { DAILY_SIGNAL_SLOTS, INVESTMENT_PLANS_TABLE, resolvePlanTier } from './ZetaSignalModal';
 import { isFirebaseAdmin } from '../firebase';
 import {
-  COUNTRY_TIMEZONE_OPTIONS,
   formatClockWithSecondsInTimezone,
   formatTimeInTimezone,
+  getCountrySelectOptions,
   getSignalWindowForToday,
   getUtcOffsetLabel,
   MASTER_SIGNAL_TIMEZONE,
@@ -68,7 +68,12 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
   const effectiveNowMs = nowMs ?? Date.now();
   const nowDate = new Date(effectiveNowMs);
   const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
-    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs, userTimezone)
+  );
+  const selectedCountryOpt = resolveCountryForTimezone(userTimezone, userCountry);
+  const countryOptions = getCountrySelectOptions(
+    selectedCountryOpt.timezone,
+    selectedCountryOpt.country
   );
   const tzOffsetLabel = getUtcOffsetLabel(userTimezone, nowDate);
 
@@ -237,15 +242,19 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
         </div>
 
         <select
-          value={resolveCountryForTimezone(userTimezone).timezone}
+          value={`${selectedCountryOpt.country}:::${selectedCountryOpt.timezone}`}
           onChange={(e) => {
-            const opt = resolveCountryForTimezone(e.target.value);
+            const [country, timezone] = e.target.value.split(':::');
+            const opt = resolveCountryForTimezone(timezone, country);
             onUpdateCountryTimezone?.(opt.country, opt.timezone);
           }}
           className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
         >
-          {COUNTRY_TIMEZONE_OPTIONS.map((opt) => (
-            <option key={`${opt.country}-${opt.timezone}`} value={opt.timezone}>
+          {countryOptions.map((opt) => (
+            <option
+              key={`${opt.country}-${opt.timezone}`}
+              value={`${opt.country}:::${opt.timezone}`}
+            >
               {opt.flag} {opt.country} ({getUtcOffsetLabel(opt.timezone, nowDate)})
             </option>
           ))}

@@ -146,7 +146,7 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
   const day40Total = matchedTier ? matchedTier.day40Total : amount * 2;
   const nowDate = new Date();
   const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
-    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs, userTimezone)
   );
 
   const handleCopy = (text: string) => {
