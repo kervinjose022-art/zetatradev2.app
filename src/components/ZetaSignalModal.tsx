@@ -1,5 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { X, Loader2, Wallet } from 'lucide-react';
+import { X, Loader2, Wallet, Clock } from 'lucide-react';
+import {
+  formatCountdown,
+  formatFullTimestampInTimezone,
+  formatTimeInTimezone,
+  getSignalWindowForToday,
+  getUtcOffsetLabel,
+  MASTER_SIGNAL_TIMEZONE,
+} from '../utils/timezones';
 
 export interface DailySignalSlot {
   id: 'slot_10' | 'slot_15' | 'slot_17';
@@ -100,21 +108,22 @@ interface ZetaSignalModalProps {
   slot: DailySignalSlot | null;
   userBalance: number;
   planAmount: number;
+  userTimezone?: string;
+  userCountry?: string;
+  nowMs?: number;
   onClose: () => void;
   onOpenDeposit: () => void;
   onSettleProfit: (record: ClaimedSignalRecord) => void;
 }
-
-const formatTimestamp = (date: Date): string => {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-};
 
 export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
   isOpen,
   slot,
   userBalance,
   planAmount,
+  userTimezone = MASTER_SIGNAL_TIMEZONE,
+  userCountry = 'Venezuela',
+  nowMs,
   onClose,
   onOpenDeposit,
   onSettleProfit,
@@ -127,17 +136,25 @@ export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
   const [computedProfit, setComputedProfit] = useState(0);
   const [computedAmount, setComputedAmount] = useState(0);
   const [orderAmountString, setOrderAmountString] = useState('0.00000000');
+  const [localClockMs, setLocalClockMs] = useState<number>(() => nowMs ?? Date.now());
 
+  const effectiveNowMs = nowMs ?? localClockMs;
   const effectiveBase = planAmount > 0 ? planAmount : userBalance;
+
+  useEffect(() => {
+    if (!isOpen || nowMs !== undefined) return;
+    setLocalClockMs(Date.now());
+    const id = setInterval(() => setLocalClockMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [isOpen, nowMs]);
 
   useEffect(() => {
     if (!isOpen || !slot) return;
     setStep('invite');
 
-    const now = new Date();
-    const created = new Date(now.getTime() - 20 * 1000);
-    setCreatedAtStr(formatTimestamp(created));
-    setOpeningTimeStr(formatTimestamp(now));
+    const baseNow = nowMs ?? Date.now();
+    setCreatedAtStr(formatFullTimestampInTimezone(baseNow - 20 * 1000, userTimezone));
+    setOpeningTimeStr(formatFullTimestampInTimezone(baseNow, userTimezone));
 
     const profit = computeSignalProfitForSlot(effectiveBase, slot.id);
     const orderCapital = Math.round((effectiveBase / 3) * 100) / 100;
@@ -152,13 +169,23 @@ export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
     setComputedProfit(profit);
     setComputedAmount(orderCapital);
     setOrderAmountString(orderCapital.toFixed(8));
-  }, [isOpen, slot, effectiveBase]);
+  }, [isOpen, slot, effectiveBase, userTimezone]);
 
   if (!isOpen || !slot) return null;
+
+  const { startUtcMs } = getSignalWindowForToday(slot, new Date(effectiveNowMs));
+  const localSignalTime = formatTimeInTimezone(startUtcMs, userTimezone);
+  const tzOffsetLabel = getUtcOffsetLabel(userTimezone, new Date(effectiveNowMs));
+  const isSignalUnlocked = effectiveNowMs >= startUtcMs;
+  const remainingMs = Math.max(0, startUtcMs - effectiveNowMs);
 
   const hasActiveBalance = userBalance > 0;
 
   const handleConfirmOrder = () => {
+    if (!isSignalUnlocked) return;
+    const execNow = Date.now();
+    setOpeningTimeStr(formatFullTimestampInTimezone(execNow, userTimezone));
+    setCreatedAtStr(formatFullTimestampInTimezone(execNow - 20 * 1000, userTimezone));
     setStep('executing');
     setTimeout(() => {
       setStep('result');
@@ -203,7 +230,7 @@ export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
           </div>
 
           <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-0.5 inline-block mb-2">
-            Señal {slot.label} · {slot.pair}
+            Señal {localSignalTime} · {slot.pair}
           </div>
 
           <h3 className="text-lg font-bold text-slate-900 mb-2">Saldo Real en $0.00</h3>
@@ -254,21 +281,51 @@ export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
                 </svg>
               </div>
 
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-0.5 inline-block mb-2">
-                Señal {slot.label} · {slot.pair} (+${computedProfit.toFixed(2)})
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-0.5 inline-block mb-1.5">
+                Señal {localSignalTime} · {slot.pair} (+${computedProfit.toFixed(2)})
               </div>
 
-              <h3 className="text-[19px] leading-snug font-bold text-slate-900 mb-6 px-1">
-                Hay una nueva invitación a seguir órdenes. !!!
-              </h3>
+              <div className="text-[10px] font-mono text-slate-500 mb-2">
+                {userCountry} ({tzOffsetLabel})
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setStep('confirm_order')}
-                className="w-full py-3.5 rounded-full bg-[#52a61b] hover:bg-[#479316] active:scale-[0.98] text-white font-semibold text-base shadow-lg shadow-emerald-600/25 transition-all cursor-pointer"
-              >
-                confirmar
-              </button>
+              {!isSignalUnlocked ? (
+                <>
+                  <h3 className="text-[17px] leading-snug font-bold text-slate-900 mb-3 px-1">
+                    Señal programada para las {localSignalTime}
+                  </h3>
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 mb-5 text-xs text-amber-800 space-y-1">
+                    <div className="flex items-center justify-center gap-1.5 font-bold">
+                      <Clock className="w-4 h-4 text-amber-600" />
+                      <span>Faltan {formatCountdown(remainingMs)}</span>
+                    </div>
+                    <p className="text-[11px] text-amber-700">
+                      Se habilitará automáticamente a la hora exacta de {userCountry}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full py-3.5 rounded-full bg-slate-200 text-slate-500 font-semibold text-sm cursor-not-allowed"
+                  >
+                    Disponible a las {localSignalTime}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-[19px] leading-snug font-bold text-slate-900 mb-6 px-1">
+                    Hay una nueva invitación a seguir órdenes. !!!
+                  </h3>
+
+                  <button
+                    type="button"
+                    onClick={() => setStep('confirm_order')}
+                    className="w-full py-3.5 rounded-full bg-[#52a61b] hover:bg-[#479316] active:scale-[0.98] text-white font-semibold text-base shadow-lg shadow-emerald-600/25 transition-all cursor-pointer"
+                  >
+                    confirmar
+                  </button>
+                </>
+              )}
             </div>
           )}
 

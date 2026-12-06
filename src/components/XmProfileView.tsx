@@ -12,16 +12,30 @@ import {
   CheckCircle2,
   X,
   Receipt,
+  Globe,
 } from 'lucide-react';
 import { BrokerUser } from './BrokerAuthModal';
 import { BrokerDepositRequest } from './BrokerDepositModal';
-import { INVESTMENT_PLANS_TABLE, resolvePlanTier } from './ZetaSignalModal';
+import { DAILY_SIGNAL_SLOTS, INVESTMENT_PLANS_TABLE, resolvePlanTier } from './ZetaSignalModal';
 import { isFirebaseAdmin } from '../firebase';
+import {
+  COUNTRY_TIMEZONE_OPTIONS,
+  formatClockWithSecondsInTimezone,
+  formatTimeInTimezone,
+  getSignalWindowForToday,
+  getUtcOffsetLabel,
+  MASTER_SIGNAL_TIMEZONE,
+  resolveCountryForTimezone,
+} from '../utils/timezones';
 
 interface XmProfileViewProps {
   currentUser: BrokerUser | null;
   realBalance: number;
   activePlanAmount?: number;
+  userTimezone?: string;
+  userCountry?: string;
+  nowMs?: number;
+  onUpdateCountryTimezone?: (country: string, timezone: string) => void;
   userDeposits?: BrokerDepositRequest[];
   onOpenAdmin: () => void;
   onOpenAuth: () => void;
@@ -34,6 +48,10 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
   currentUser,
   realBalance,
   activePlanAmount = 0,
+  userTimezone = MASTER_SIGNAL_TIMEZONE,
+  userCountry = 'Venezuela',
+  nowMs,
+  onUpdateCountryTimezone,
   userDeposits = [],
   onOpenAdmin,
   onOpenAuth,
@@ -46,6 +64,13 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
   >(null);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+
+  const effectiveNowMs = nowMs ?? Date.now();
+  const nowDate = new Date(effectiveNowMs);
+  const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+  );
+  const tzOffsetLabel = getUtcOffsetLabel(userTimezone, nowDate);
 
   const isAdminUser = Boolean(
     currentUser && (currentUser.role === 'admin' || isFirebaseAdmin(currentUser.email))
@@ -198,6 +223,38 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Country & Exact Signal Timezone Card */}
+      <div className="bg-[#0b1325] border border-slate-800/80 rounded-2xl p-4 shadow-xl space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
+            <Globe className="w-4 h-4 text-cyan-400" />
+            <span>País y Hora de Señales</span>
+          </div>
+          <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
+            {formatClockWithSecondsInTimezone(effectiveNowMs, userTimezone)} ({tzOffsetLabel})
+          </span>
+        </div>
+
+        <select
+          value={resolveCountryForTimezone(userTimezone).timezone}
+          onChange={(e) => {
+            const opt = resolveCountryForTimezone(e.target.value);
+            onUpdateCountryTimezone?.(opt.country, opt.timezone);
+          }}
+          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+        >
+          {COUNTRY_TIMEZONE_OPTIONS.map((opt) => (
+            <option key={`${opt.country}-${opt.timezone}`} value={opt.timezone}>
+              {opt.flag} {opt.country} ({getUtcOffsetLabel(opt.timezone, nowDate)})
+            </option>
+          ))}
+        </select>
+
+        <div className="text-[11px] text-emerald-300 font-mono bg-emerald-500/5 border border-emerald-500/20 rounded-xl px-3 py-2">
+          Señales en {userCountry}: {localTimes[0]} · {localTimes[1]} · {localTimes[2]}
+        </div>
+      </div>
 
       {/* Verification Card */}
       <div className="bg-[#0b1325] border border-slate-800/80 rounded-2xl p-4 shadow-xl flex items-center justify-between">
@@ -364,7 +421,7 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
             {infoModal === 'settings' && (
               <div className="space-y-2.5 text-slate-300 leading-relaxed">
                 <p>
-                  Cada señal genera <strong className="text-lime-400">1.67%</strong> (<strong className="text-emerald-400">5% diario</strong> en 3 señales: 10:00 AM, 3:00 PM y 5:00 PM). Recuperas el capital al <strong className="text-white">Día 20</strong> y duplicas al <strong className="text-cyan-300">Día 40</strong>:
+                  Cada señal genera <strong className="text-lime-400">1.67%</strong> (<strong className="text-emerald-400">5% diario</strong> en 3 señales para {userCountry}: {localTimes[0]}, {localTimes[1]} y {localTimes[2]}). Recuperas el capital al <strong className="text-white">Día 20</strong> y duplicas al <strong className="text-cyan-300">Día 40</strong>:
                 </p>
                 <div className="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden font-mono text-[10px]">
                   <div className="grid grid-cols-5 gap-1 p-2 bg-slate-900 text-slate-400 font-bold">
@@ -400,7 +457,7 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
               <div className="space-y-2 text-slate-300 leading-relaxed">
                 <p>Nuestro equipo de soporte está disponible para validar tus depósitos BEP-20 y resolver dudas sobre las 3 señales diarias.</p>
                 <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-emerald-400">
-                  Horarios de Señales: 10:00 AM · 3:00 PM · 5:00 PM
+                  Señales ({userCountry}): {localTimes[0]} · {localTimes[1]} · {localTimes[2]}
                 </div>
               </div>
             )}

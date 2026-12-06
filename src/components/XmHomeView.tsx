@@ -18,6 +18,7 @@ import {
   Zap,
   ShieldCheck,
   TrendingUp,
+  Globe,
 } from 'lucide-react';
 import {
   DAILY_SIGNAL_SLOTS,
@@ -27,10 +28,22 @@ import {
   resolvePlanTier,
 } from './ZetaSignalModal';
 import { ZetaPlansTable } from './ZetaPlansTable';
+import {
+  formatClockWithSecondsInTimezone,
+  formatCountdown,
+  formatTimeInTimezone,
+  getSignalWindowForToday,
+  getUtcOffsetLabel,
+  MASTER_SIGNAL_TIMEZONE,
+} from '../utils/timezones';
 
 interface XmHomeViewProps {
   userBalance: number;
   activePlanAmount?: number;
+  userTimezone?: string;
+  userCountry?: string;
+  nowMs?: number;
+  onOpenCountrySettings?: () => void;
   onNavigateToContrato: () => void;
   onNavigateToSpot: () => void;
   onNavigateToActivos: () => void;
@@ -43,15 +56,13 @@ interface XmHomeViewProps {
   activePositionsCount: number;
 }
 
-const ANNOUNCEMENTS = [
-  'Planes $100, $200, $300, $400 y $500 · Ganancia 5% diaria dividida en 3 señales · Recuperación en 20 días.',
-  'Señales diarias automáticas a las 10:00 AM, 3:00 PM y 5:00 PM — Confirma tu orden y acredita ganancias.',
-  'Depósitos USDT BEP-20 verificados directo a tu Saldo Real sin comisiones ocultas.',
-];
-
 export const XmHomeView: React.FC<XmHomeViewProps> = ({
   userBalance,
   activePlanAmount = 0,
+  userTimezone = MASTER_SIGNAL_TIMEZONE,
+  userCountry = 'Venezuela',
+  nowMs,
+  onOpenCountrySettings,
   onNavigateToContrato,
   onNavigateToSpot,
   onNavigateToActivos,
@@ -65,19 +76,37 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
 }) => {
   const [showBalance, setShowBalance] = useState(true);
   const [announcementIdx, setAnnouncementIdx] = useState(0);
+  const [localClockMs, setLocalClockMs] = useState<number>(() => nowMs ?? Date.now());
+
+  const effectiveNowMs = nowMs ?? localClockMs;
+
+  useEffect(() => {
+    if (nowMs !== undefined) return;
+    const id = setInterval(() => setLocalClockMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [nowMs]);
 
   useEffect(() => {
     const id = setInterval(() => {
-      setAnnouncementIdx((prev) => (prev + 1) % ANNOUNCEMENTS.length);
+      setAnnouncementIdx((prev) => (prev + 1) % 3);
     }, 5500);
     return () => clearInterval(id);
   }, []);
 
-  const now = new Date();
-  const currentMins = now.getHours() * 60 + now.getMinutes();
+  const nowDate = new Date(effectiveNowMs);
+  const localSlotTimes = DAILY_SIGNAL_SLOTS.map((s) =>
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+  );
+  const announcements = [
+    'Planes $100, $200, $300, $400 y $500 · Ganancia 5% diaria dividida en 3 señales · Recuperación en 20 días.',
+    `Señales diarias en ${userCountry}: ${localSlotTimes[0]}, ${localSlotTimes[1]} y ${localSlotTimes[2]} — Confirma tu orden y acredita ganancias.`,
+    'Depósitos USDT BEP-20 verificados directo a tu Saldo Real sin comisiones ocultas.',
+  ];
 
   const nextAvailableSlot =
-    DAILY_SIGNAL_SLOTS.find((s) => !claimedSignals[s.id] && currentMins >= s.hour * 60) ||
+    DAILY_SIGNAL_SLOTS.find(
+      (s) => !claimedSignals[s.id] && effectiveNowMs >= getSignalWindowForToday(s, nowDate).startUtcMs
+    ) ||
     DAILY_SIGNAL_SLOTS.find((s) => !claimedSignals[s.id]) ||
     DAILY_SIGNAL_SLOTS[0];
 
@@ -219,7 +248,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <Megaphone className="w-4 h-4 text-slate-200 shrink-0" />
             <p className="text-xs text-slate-300 truncate font-medium">
-              {ANNOUNCEMENTS[announcementIdx]}
+              {announcements[announcementIdx]}
             </p>
           </div>
           <button
@@ -259,7 +288,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
         {/* DAILY SIGNALS & DEPOSIT BANNER */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <section className="lg:col-span-7 bg-[#0c1427] border border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
                   <Zap className="w-4 h-4" />
@@ -275,16 +304,32 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-full tabular-nums">
-                {claimedCount}/3 hoy
-              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenCountrySettings}
+                  title="Cambiar país y zona horaria"
+                  className="text-[10px] font-mono font-bold text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 px-2.5 py-1 rounded-full flex items-center gap-1 cursor-pointer tabular-nums"
+                >
+                  <Globe className="w-3 h-3 shrink-0" />
+                  <span>
+                    {userCountry} · {formatClockWithSecondsInTimezone(effectiveNowMs, userTimezone)} ({getUtcOffsetLabel(userTimezone, nowDate)})
+                  </span>
+                </button>
+                <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-full tabular-nums">
+                  {claimedCount}/3 hoy
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {DAILY_SIGNAL_SLOTS.map((slot) => {
                 const claimed = claimedSignals[slot.id];
-                const slotMins = slot.hour * 60 + slot.minute;
-                const isReady = currentMins >= slotMins;
+                const { startUtcMs, endUtcMs } = getSignalWindowForToday(slot, nowDate);
+                const localTimeLabel = formatTimeInTimezone(startUtcMs, userTimezone);
+                const isLive = effectiveNowMs >= startUtcMs && effectiveNowMs < endUtcMs;
+                const isReady = effectiveNowMs >= startUtcMs;
+                const remainingMs = Math.max(0, startUtcMs - effectiveNowMs);
                 const expectedProfit = computeSignalProfitForSlot(planBase, slot.id);
 
                 return (
@@ -293,6 +338,8 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                     className={`rounded-xl p-3 border transition-all flex flex-col justify-between gap-2.5 ${
                       claimed
                         ? 'bg-emerald-950/30 border-emerald-500/30'
+                        : isLive
+                        ? 'bg-slate-900/95 border-lime-400 shadow-lg shadow-lime-500/10'
                         : isReady
                         ? 'bg-slate-900/90 border-lime-500/40'
                         : 'bg-slate-950/70 border-slate-800'
@@ -302,9 +349,16 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-white flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                          {slot.label}
+                          {localTimeLabel}
                         </span>
-                        <span className="font-mono text-[10px] text-slate-400">{slot.pair}</span>
+                        <div className="flex items-center gap-1">
+                          {!claimed && isLive && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-lime-500/20 text-lime-300 border border-lime-500/40">
+                              EN VIVO
+                            </span>
+                          )}
+                          <span className="font-mono text-[10px] text-slate-400">{slot.pair}</span>
+                        </div>
                       </div>
                       {claimed ? (
                         <div className="text-xs font-mono font-bold text-emerald-400 flex items-center gap-1 tabular-nums">
@@ -312,12 +366,19 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                           <span>+${claimed.profitUsd.toFixed(2)} P/L</span>
                         </div>
                       ) : userBalance > 0 ? (
-                        <div className="text-[11px] text-emerald-300 font-mono tabular-nums">
-                          Ganancia: +${expectedProfit.toFixed(2)}
+                        <div className="space-y-0.5">
+                          <div className="text-[11px] text-emerald-300 font-mono tabular-nums">
+                            Ganancia: +${expectedProfit.toFixed(2)}
+                          </div>
+                          {!isReady && (
+                            <div className="text-[10px] text-amber-300/90 font-mono tabular-nums">
+                              En {formatCountdown(remainingMs)}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="text-[11px] text-slate-400">
-                          Requiere depósito ($100-$500)
+                          {isReady ? 'Requiere depósito ($100-$500)' : `Abre en ${formatCountdown(remainingMs)}`}
                         </div>
                       )}
                     </div>
@@ -332,7 +393,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                             : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                         }`}
                       >
-                        {userBalance > 0 ? (isReady ? 'Seguir Orden' : 'Abrir Señal') : 'Activar Plan'}
+                        {userBalance > 0 ? (isReady ? 'Seguir Orden' : 'Programada') : 'Activar Plan'}
                       </button>
                     ) : (
                       <div className="text-[11px] text-emerald-300/80 font-semibold text-center py-1">

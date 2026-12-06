@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, User, Mail, Lock, CheckCircle2, LogIn, UserPlus, Loader2 } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { X, User, Mail, Lock, CheckCircle2, LogIn, UserPlus, Loader2, Globe } from 'lucide-react';
 import {
   auth,
   isFirebaseAdmin,
@@ -9,6 +9,14 @@ import {
   signUpWithEmailPassword,
   verifyAdminPasscode,
 } from '../firebase';
+import {
+  COUNTRY_TIMEZONE_OPTIONS,
+  detectUserCountryAndTimezone,
+  formatTimeInTimezone,
+  getSignalWindowForToday,
+  getUtcOffsetLabel,
+  resolveCountryForTimezone,
+} from '../utils/timezones';
 
 export interface BrokerUser {
   id: string;
@@ -22,6 +30,8 @@ export interface BrokerUser {
   totalLoss?: number;
   role: 'user' | 'vip' | 'admin';
   status: 'active' | 'suspended';
+  country?: string;
+  timezone?: string;
   createdAt: string;
   tradesCount: number;
   wonTradesCount: number;
@@ -50,9 +60,29 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [selectedTimezone, setSelectedTimezone] = useState<string>(
+    () => detectUserCountryAndTimezone().timezone
+  );
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const selectedCountryOpt = useMemo(
+    () => resolveCountryForTimezone(selectedTimezone),
+    [selectedTimezone]
+  );
+
+  const localSignalPreview = useMemo(() => {
+    const now = new Date();
+    const baseSlots = [
+      { hour: 10, minute: 0 },
+      { hour: 15, minute: 0 },
+      { hour: 17, minute: 0 },
+    ];
+    return baseSlots
+      .map((s) => formatTimeInTimezone(getSignalWindowForToday(s, now).startUtcMs, selectedCountryOpt.timezone))
+      .join(' · ');
+  }, [selectedCountryOpt.timezone]);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -103,6 +133,8 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
           totalLoss: 0,
           role: 'user',
           status: 'active',
+          country: selectedCountryOpt.country,
+          timezone: selectedCountryOpt.timezone,
           createdAt: new Date().toLocaleDateString('es-ES', {
             day: '2-digit',
             month: 'short',
@@ -242,6 +274,8 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
             id: fbUser.uid,
             uid: fbUser.uid,
             role: isAdm ? 'admin' : existing.role,
+            country: existing.country || selectedCountryOpt.country,
+            timezone: existing.timezone || selectedCountryOpt.timezone,
           }
         : {
             id: fbUser.uid,
@@ -254,6 +288,8 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
             totalLoss: 0,
             role: isAdm ? 'admin' : 'user',
             status: 'active',
+            country: selectedCountryOpt.country,
+            timezone: selectedCountryOpt.timezone,
             createdAt: new Date().toLocaleDateString('es-ES', {
               day: '2-digit',
               month: 'short',
@@ -352,22 +388,47 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="mt-3.5 space-y-3.5">
           {tab === 'register' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">
-                Nombre Completo o Alias
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej. José María"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                />
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  Nombre Completo o Alias
+                </label>
+                <div className="relative">
+                  <User className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. José María"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
               </div>
-            </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  País (Para hora exacta de señales)
+                </label>
+                <div className="relative">
+                  <Globe className="absolute left-3 top-3 w-4 h-4 text-emerald-400 pointer-events-none" />
+                  <select
+                    value={selectedCountryOpt.timezone}
+                    onChange={(e) => setSelectedTimezone(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  >
+                    {COUNTRY_TIMEZONE_OPTIONS.map((opt) => (
+                      <option key={`${opt.country}-${opt.timezone}`} value={opt.timezone}>
+                        {opt.flag} {opt.country} ({getUtcOffsetLabel(opt.timezone)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="text-[11px] text-emerald-300/90 mt-1 font-mono">
+                  Señales en {selectedCountryOpt.country}: {localSignalPreview}
+                </p>
+              </div>
+            </>
           )}
 
           <div>

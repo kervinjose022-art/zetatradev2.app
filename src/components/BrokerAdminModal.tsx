@@ -762,6 +762,7 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                                   </div>
                                   <div className="text-[10px] text-slate-500 mt-0.5">
                                     Registro: {user.createdAt}
+                                    {user.country ? ` · ${user.country}` : ''}
                                   </div>
                                 </div>
 
@@ -941,6 +942,11 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                                     <Mail className="w-3 h-3 text-slate-500 shrink-0" />
                                     <span>{user.email}</span>
                                   </div>
+                                  {user.country && (
+                                    <div className="text-[10px] text-cyan-300/90 mt-0.5">
+                                      País: {user.country}
+                                    </div>
+                                  )}
                                 </td>
 
                                 <td className="p-3.5">

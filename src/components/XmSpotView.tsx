@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Sparkles,
   Zap,
+  Globe,
 } from 'lucide-react';
 import {
   DAILY_SIGNAL_SLOTS,
@@ -15,10 +16,21 @@ import {
   computeSignalProfitForSlot,
 } from './ZetaSignalModal';
 import { MarketAsset, XM_MARKET_ASSETS } from './XmMarketsView';
+import {
+  formatClockWithSecondsInTimezone,
+  formatCountdown,
+  formatTimeInTimezone,
+  getSignalWindowForToday,
+  getUtcOffsetLabel,
+  MASTER_SIGNAL_TIMEZONE,
+} from '../utils/timezones';
 
 interface XmSpotViewProps {
   userBalance: number;
   activePlanAmount?: number;
+  userTimezone?: string;
+  userCountry?: string;
+  nowMs?: number;
   claimedSignals: Record<string, ClaimedSignalRecord>;
   onTriggerSignal: (slot: DailySignalSlot) => void;
   onSelectAssetForContract: (asset: MarketAsset) => void;
@@ -28,6 +40,9 @@ interface XmSpotViewProps {
 export const XmSpotView: React.FC<XmSpotViewProps> = ({
   userBalance,
   activePlanAmount = 0,
+  userTimezone = MASTER_SIGNAL_TIMEZONE,
+  userCountry = 'Venezuela',
+  nowMs,
   claimedSignals,
   onTriggerSignal,
   onSelectAssetForContract,
@@ -40,8 +55,12 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [amountUsd, setAmountUsd] = useState<string>('100');
 
-  const now = new Date();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const effectiveNowMs = nowMs ?? Date.now();
+  const nowDate = new Date(effectiveNowMs);
+  const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+  );
+  const tzOffsetLabel = getUtcOffsetLabel(userTimezone, nowDate);
 
   const estimatedQty =
     Number(amountUsd) > 0 && selectedSpot.price > 0
@@ -51,11 +70,11 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
   return (
     <div className="flex-1 flex flex-col bg-[#070c17] text-slate-100 overflow-y-auto pb-24 px-3 sm:px-5 pt-4 space-y-4 max-w-5xl mx-auto w-full">
       {/* Header */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-white">Spot & Señales Diarias</h2>
           <p className="text-xs text-slate-400">
-            5% de ganancia diaria dividida entre 3 señales (10:00 AM, 3:00 PM y 5:00 PM)
+            5% de ganancia diaria en {userCountry}: {localTimes[0]}, {localTimes[1]} y {localTimes[2]} ({tzOffsetLabel})
           </p>
         </div>
         <span className="px-2.5 py-1 rounded-full text-[11px] font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30 font-mono tabular-nums">
@@ -207,26 +226,30 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
 
         {/* Right: 3 Daily Signal Windows */}
         <div className="lg:col-span-5 bg-[#0c1427] border border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Zap className="w-4 h-4 text-emerald-400" />
               <h3 className="font-black text-sm text-white">3 Señales Diarias (5%)</h3>
             </div>
-            <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-              10:00 · 15:00 · 17:00
+            <span className="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-0.5 rounded-full flex items-center gap-1 tabular-nums">
+              <Globe className="w-3 h-3" />
+              <span>{formatClockWithSecondsInTimezone(effectiveNowMs, userTimezone)}</span>
             </span>
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed">
-            Todos los planes ($100, $200, $300, $400, $500) recuperan en 20 días ganando 5% diario dividido entre estas 3 señales.
+            Todos los planes ($100, $200, $300, $400, $500) recuperan en 20 días ganando 5% diario dividido entre estas 3 señales ({userCountry}).
           </p>
 
           <div className="space-y-2.5">
             {DAILY_SIGNAL_SLOTS.map((slot) => {
               const claimed = claimedSignals[slot.id];
-              const slotMins = slot.hour * 60 + slot.minute;
-              const isWindowOpen = currentMinutes >= slotMins && currentMinutes < slotMins + 60;
-              const isPast = currentMinutes >= slotMins + 60;
+              const { startUtcMs, endUtcMs } = getSignalWindowForToday(slot, nowDate);
+              const localTimeLabel = formatTimeInTimezone(startUtcMs, userTimezone);
+              const isWindowOpen = effectiveNowMs >= startUtcMs && effectiveNowMs < endUtcMs;
+              const isPast = effectiveNowMs >= endUtcMs;
+              const isReady = effectiveNowMs >= startUtcMs;
+              const remainingMs = Math.max(0, startUtcMs - effectiveNowMs);
               const planBase = activePlanAmount > 0 ? activePlanAmount : userBalance;
               const expectedProfit = computeSignalProfitForSlot(planBase, slot.id);
 
@@ -238,8 +261,13 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
                       <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="font-bold text-sm text-white">{slot.label}</span>
+                      <span className="font-bold text-sm text-white">{localTimeLabel}</span>
                       <span className="text-[11px] font-mono text-slate-400">{slot.pair}</span>
+                      {!claimed && isWindowOpen && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-lime-500/20 text-lime-300 border border-lime-500/40">
+                          EN VIVO
+                        </span>
+                      )}
                     </div>
                     {claimed ? (
                       <div className="text-xs text-emerald-400 font-mono font-bold flex items-center gap-1 tabular-nums">
@@ -249,10 +277,13 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
                     ) : userBalance > 0 ? (
                       <div className="text-xs text-lime-400 font-mono font-semibold tabular-nums">
                         Pago estimado: +${expectedProfit.toFixed(2)} USD
+                        {!isReady && (
+                          <span className="text-amber-300/90 ml-1.5">· En {formatCountdown(remainingMs)}</span>
+                        )}
                       </div>
                     ) : (
                       <div className="text-xs text-slate-500">
-                        Deposita un plan para activar ganancia
+                        {isReady ? 'Deposita un plan para activar ganancia' : `Abre en ${formatCountdown(remainingMs)}`}
                       </div>
                     )}
                   </div>
@@ -267,7 +298,7 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
                           : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                       }`}
                     >
-                      {userBalance > 0 ? (isWindowOpen || isPast ? 'Seguir Orden' : 'Vista Previa') : 'Depositar'}
+                      {userBalance > 0 ? (isWindowOpen || isPast ? 'Seguir Orden' : 'Programada') : 'Depositar'}
                     </button>
                   )}
                 </div>
@@ -277,7 +308,9 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
 
           <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 flex items-center gap-2 text-[11px] text-emerald-300">
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>Las ventanas se abren automáticamente a las 10:00, 15:00 y 17:00.</span>
+            <span>
+              Horarios exactos para {userCountry} ({tzOffsetLabel}): {localTimes[0]}, {localTimes[1]} y {localTimes[2]}.
+            </span>
           </div>
         </div>
       </div>

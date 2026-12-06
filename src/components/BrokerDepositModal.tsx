@@ -13,7 +13,12 @@ import {
   FileCheck2,
   TrendingUp,
 } from 'lucide-react';
-import { resolvePlanTier } from './ZetaSignalModal';
+import { DAILY_SIGNAL_SLOTS, resolvePlanTier } from './ZetaSignalModal';
+import {
+  formatTimeInTimezone,
+  getSignalWindowForToday,
+  MASTER_SIGNAL_TIMEZONE,
+} from '../utils/timezones';
 
 export interface BrokerDepositRequest {
   id: string;
@@ -35,6 +40,8 @@ interface BrokerDepositModalProps {
   isOpen: boolean;
   onClose: () => void;
   userBalance: number;
+  userTimezone?: string;
+  userCountry?: string;
   initialTab?: 'deposit' | 'withdraw';
   onDepositSubmit: (payload: {
     amount: number;
@@ -102,6 +109,8 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
   isOpen,
   onClose,
   userBalance,
+  userTimezone = MASTER_SIGNAL_TIMEZONE,
+  userCountry = 'Venezuela',
   initialTab = 'deposit',
   onDepositSubmit,
   onWithdrawSuccess,
@@ -135,6 +144,10 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
   const dailyGain = matchedTier ? matchedTier.dailyTotal : Math.round(amount * 0.05 * 100) / 100;
   const day20Total = matchedTier ? matchedTier.day20Total : amount;
   const day40Total = matchedTier ? matchedTier.day40Total : amount * 2;
+  const nowDate = new Date();
+  const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
+    formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, userTimezone)
+  );
 
   const handleCopy = (text: string) => {
     navigator.clipboard?.writeText(text);
@@ -366,7 +379,7 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-slate-300 leading-relaxed">
-                Cada señal paga <strong className="text-lime-300">1.67%</strong> (10:00, 15:00 y 17:00). Recuperas el 100% en <strong className="text-white">20 días</strong> y duplicas al <strong className="text-cyan-300">Día 40</strong>.
+                Cada señal paga <strong className="text-lime-300">1.67%</strong> ({localTimes[0]}, {localTimes[1]} y {localTimes[2]} en {userCountry}). Recuperas el 100% en <strong className="text-white">20 días</strong> y duplicas al <strong className="text-cyan-300">Día 40</strong>.
               </p>
             </div>
 

@@ -15,6 +15,8 @@
         "totalLoss": { "type": "number" },
         "role": { "type": "string", "enum": ["user", "vip", "admin"] },
         "status": { "type": "string", "enum": ["active", "suspended"] },
+        "country": { "type": "string", "maxLength": 80 },
+        "timezone": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "maxLength": 64 },
         "tradesCount": { "type": "number" },
         "wonTradesCount": { "type": "number" }

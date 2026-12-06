@@ -59,6 +59,13 @@ import {
   OperationType,
   signOutFirebaseAccount,
 } from '../firebase';
+import {
+  detectUserCountryAndTimezone,
+  formatTimeInTimezone,
+  getMasterTradingDayKey,
+  getSignalWindowForToday,
+  resolveCountryForTimezone,
+} from '../utils/timezones';
 
 interface AccountingEntry {
   id: string;
@@ -69,11 +76,7 @@ interface AccountingEntry {
   timestamp: string;
 }
 
-const getTodayStorageKey = (): string => {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `zetatrade_signals_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+const getTodayStorageKey = (): string => getMasterTradingDayKey(new Date());
 
 export const XMPlatform: React.FC = () => {
   // Bottom 5 tabs: 'inicio' | 'mercados' | 'contrato' | 'spot' | 'activos'
@@ -208,27 +211,61 @@ export const XMPlatform: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Scheduled Daily Signal Checker (~10:00 AM, ~3:00 PM, ~5:00 PM local time)
-  useEffect(() => {
-    const checkSignalSchedule = () => {
-      if (isSignalModalOpen || realBalance <= 0) return;
-      const now = new Date();
-      const h = now.getHours();
-      const matchingSlot = DAILY_SIGNAL_SLOTS.find((s) => s.hour === h);
-      if (
-        matchingSlot &&
-        !claimedSignals[matchingSlot.id] &&
-        !dismissedSlotsThisSession[matchingSlot.id]
-      ) {
-        setActiveSignalSlot(matchingSlot);
-        setIsSignalModalOpen(true);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [guestCountryPref, setGuestCountryPref] = useState<{ country: string; timezone: string }>(() => {
+    try {
+      const saved = localStorage.getItem('zetatrade_country_pref_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { timezone?: string };
+        if (parsed.timezone) {
+          const resolved = resolveCountryForTimezone(parsed.timezone);
+          return { country: resolved.country, timezone: resolved.timezone };
+        }
       }
-    };
+    } catch {}
+    const detected = detectUserCountryAndTimezone();
+    return { country: detected.country, timezone: detected.timezone };
+  });
 
-    checkSignalSchedule();
-    const interval = setInterval(checkSignalSchedule, 20000);
-    return () => clearInterval(interval);
-  }, [claimedSignals, dismissedSlotsThisSession, isSignalModalOpen, realBalance]);
+  const activeCountryOpt = resolveCountryForTimezone(
+    currentUser?.timezone || guestCountryPref.timezone
+  );
+  const activeTimezone = activeCountryOpt.timezone;
+  const activeCountry = currentUser?.country || activeCountryOpt.country;
+
+  // 1-second precision clock for signal countdowns & exact cross-country triggers
+  useEffect(() => {
+    const tickId = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(tickId);
+  }, []);
+
+  const tradingDayKey = getMasterTradingDayKey(new Date(nowMs));
+  const prevTradingDayKeyRef = React.useRef<string>(tradingDayKey);
+
+  useEffect(() => {
+    if (prevTradingDayKeyRef.current !== tradingDayKey) {
+      prevTradingDayKeyRef.current = tradingDayKey;
+      setClaimedSignals({});
+      setDismissedSlotsThisSession({});
+    }
+  }, [tradingDayKey]);
+
+  // Scheduled Daily Signal Checker (exact master UTC windows converted to any registered country)
+  useEffect(() => {
+    if (isSignalModalOpen || realBalance <= 0) return;
+    const nowDate = new Date(nowMs);
+    const matchingSlot = DAILY_SIGNAL_SLOTS.find((s) => {
+      if (claimedSignals[s.id] || dismissedSlotsThisSession[s.id]) return false;
+      const { startUtcMs, endUtcMs } = getSignalWindowForToday(s, nowDate);
+      return nowMs >= startUtcMs && nowMs < endUtcMs;
+    });
+    if (matchingSlot) {
+      setActiveSignalSlot(matchingSlot);
+      setIsSignalModalOpen(true);
+    }
+  }, [nowMs, claimedSignals, dismissedSlotsThisSession, isSignalModalOpen, realBalance]);
 
   // Sync to localStorage
   useEffect(() => {
@@ -262,9 +299,9 @@ export const XMPlatform: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(getTodayStorageKey(), JSON.stringify(claimedSignals));
+      localStorage.setItem(tradingDayKey, JSON.stringify(claimedSignals));
     } catch {}
-  }, [claimedSignals]);
+  }, [claimedSignals, tradingDayKey]);
 
   // Helper to persist a ZetaTrade user to Firestore when authenticated
   const syncTraderToFirestore = async (user: BrokerUser, throwOnError = false) => {
@@ -275,6 +312,7 @@ export const XMPlatform: React.FC = () => {
       return;
     }
     const docId = user.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    const resolvedTz = resolveCountryForTimezone(user.timezone || activeTimezone);
     const payload = {
       id: docId,
       uid: docId,
@@ -286,6 +324,8 @@ export const XMPlatform: React.FC = () => {
       totalLoss: Math.max(0, Number(user.totalLoss) || 0),
       role: user.role || 'user',
       status: user.status || 'active',
+      country: (user.country || resolvedTz.country).slice(0, 80),
+      timezone: resolvedTz.timezone.slice(0, 80),
       createdAt: (user.createdAt || new Date().toLocaleDateString('es-ES')).slice(0, 64),
       tradesCount: Number(user.tradesCount) || 0,
       wonTradesCount: Number(user.wonTradesCount) || 0,
@@ -331,6 +371,7 @@ export const XMPlatform: React.FC = () => {
         userRef,
         async (snap) => {
           if (!snap.exists()) {
+            const detected = detectUserCountryAndTimezone();
             const newProfile: BrokerUser = {
               id: fbUser.uid,
               uid: fbUser.uid,
@@ -342,6 +383,8 @@ export const XMPlatform: React.FC = () => {
               totalLoss: 0,
               role: isAdm ? 'admin' : 'user',
               status: 'active',
+              country: detected.country,
+              timezone: detected.timezone,
               createdAt: new Date().toLocaleDateString('es-ES', {
                 day: '2-digit',
                 month: 'short',
@@ -709,11 +752,31 @@ export const XMPlatform: React.FC = () => {
       : realBalance;
   const activePlanAmount = resolvePlanTier(rawPlanBase)?.plan || 0;
 
+  const handleUpdateCountryTimezone = async (country: string, timezone: string) => {
+    setGuestCountryPref({ country, timezone });
+    try {
+      localStorage.setItem('zetatrade_country_pref_v1', JSON.stringify({ country, timezone }));
+    } catch {}
+    if (currentUser) {
+      const updatedUser: BrokerUser = { ...currentUser, country, timezone };
+      setCurrentUser(updatedUser);
+      setRegisteredUsers((prev) =>
+        prev.map((u) => (u.id === currentUser.id ? updatedUser : u))
+      );
+      if (auth.currentUser) {
+        try {
+          await updateDoc(doc(db, 'zetatrade_users', currentUser.id), { country, timezone });
+        } catch {}
+      }
+    }
+    showToast(`Zona horaria actualizada a ${country}.`);
+  };
+
   const unclaimedReadyCount =
     realBalance > 0
       ? DAILY_SIGNAL_SLOTS.filter((s) => {
-          const now = new Date();
-          return !claimedSignals[s.id] && now.getHours() >= s.hour;
+          const { startUtcMs } = getSignalWindowForToday(s, new Date(nowMs));
+          return !claimedSignals[s.id] && nowMs >= startUtcMs;
         }).length
       : 0;
 
@@ -792,9 +855,15 @@ export const XMPlatform: React.FC = () => {
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() =>
-              showToast('Soporte ZetaTrade activo. Señales diarias: 10:00 AM, 3:00 PM y 5:00 PM.')
-            }
+            onClick={() => {
+              const nowDate = new Date(nowMs);
+              const times = DAILY_SIGNAL_SLOTS.map((s) =>
+                formatTimeInTimezone(getSignalWindowForToday(s, nowDate).startUtcMs, activeTimezone)
+              );
+              showToast(
+                `Soporte ZetaTrade activo. Señales (${activeCountry}): ${times[0]}, ${times[1]} y ${times[2]}.`
+              );
+            }}
             aria-label="Soporte al cliente"
             className="w-9 h-9 rounded-xl bg-[#0c1427] border border-slate-800/80 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
           >
@@ -844,6 +913,13 @@ export const XMPlatform: React.FC = () => {
           <XmHomeView
             userBalance={realBalance}
             activePlanAmount={activePlanAmount}
+            userTimezone={activeTimezone}
+            userCountry={activeCountry}
+            nowMs={nowMs}
+            onOpenCountrySettings={() => {
+              setActiveTab('activos');
+              setActivosSubTab('perfil');
+            }}
             onNavigateToContrato={() => setActiveTab('contrato')}
             onNavigateToSpot={() => setActiveTab('spot')}
             onNavigateToActivos={() => {
@@ -885,6 +961,9 @@ export const XMPlatform: React.FC = () => {
           <XmSpotView
             userBalance={realBalance}
             activePlanAmount={activePlanAmount}
+            userTimezone={activeTimezone}
+            userCountry={activeCountry}
+            nowMs={nowMs}
             claimedSignals={claimedSignals}
             onTriggerSignal={handleTriggerSignal}
             onSelectAssetForContract={handleSelectAsset}
@@ -946,6 +1025,12 @@ export const XMPlatform: React.FC = () => {
                 currentUser={currentUser}
                 realBalance={realBalance}
                 activePlanAmount={activePlanAmount}
+                userTimezone={activeTimezone}
+                userCountry={activeCountry}
+                nowMs={nowMs}
+                onUpdateCountryTimezone={(country, tz) => {
+                  void handleUpdateCountryTimezone(country, tz);
+                }}
                 userDeposits={
                   currentUser
                     ? deposits.filter(
@@ -1049,6 +1134,9 @@ export const XMPlatform: React.FC = () => {
         slot={activeSignalSlot}
         userBalance={realBalance}
         planAmount={activePlanAmount}
+        userTimezone={activeTimezone}
+        userCountry={activeCountry}
+        nowMs={nowMs}
         onClose={() => {
           if (activeSignalSlot) {
             setDismissedSlotsThisSession((prev) => ({
@@ -1196,6 +1284,8 @@ export const XMPlatform: React.FC = () => {
         isOpen={isDepositModalOpen}
         onClose={() => setIsDepositModalOpen(false)}
         userBalance={realBalance}
+        userTimezone={activeTimezone}
+        userCountry={activeCountry}
         initialTab={depositModalInitialTab}
         onDepositSubmit={async ({ amount, method, receiptImage }) => {
           if (!auth.currentUser || !currentUser) {
