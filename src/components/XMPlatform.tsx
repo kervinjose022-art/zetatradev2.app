@@ -555,7 +555,7 @@ export const XMPlatform: React.FC = () => {
     if (marginReq > realBalance) {
       setDepositModalInitialTab('deposit');
       setIsDepositModalOpen(true);
-      showToast('Saldo Real insuficiente. Deposita un plan desde $100 USD.');
+      showToast('Saldo Real insuficiente. Deposita un plan desde $20 USD.');
       return;
     }
 
@@ -705,7 +705,7 @@ export const XMPlatform: React.FC = () => {
     if (usdAmount > realBalance) {
       setDepositModalInitialTab('deposit');
       setIsDepositModalOpen(true);
-      showToast('Saldo Real insuficiente. Deposita un plan desde $100 USD.');
+      showToast('Saldo Real insuficiente. Deposita un plan desde $20 USD.');
       return;
     }
 
@@ -770,9 +770,9 @@ export const XMPlatform: React.FC = () => {
   const rawPlanBase =
     realBalance <= 0
       ? 0
-      : userApprovedDepositSum >= 100
+      : userApprovedDepositSum >= 20
       ? userApprovedDepositSum
-      : baseCapitalWithoutProfits >= 100
+      : baseCapitalWithoutProfits >= 20
       ? baseCapitalWithoutProfits
       : realBalance;
   const activePlanAmount = resolvePlanTier(rawPlanBase)?.plan || 0;

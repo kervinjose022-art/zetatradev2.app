@@ -34,7 +34,7 @@ export interface BrokerDepositRequest {
 }
 
 export const BEP20_DEPOSIT_ADDRESS = '0x29f0f1edd5258ee3b7553bff665df4d1dd811af0';
-export const DEPOSIT_PLANS = [100, 200, 300, 400, 500] as const;
+export const DEPOSIT_PLANS = [20, 40, 60, 80, 200, 300, 400, 500] as const;
 
 interface BrokerDepositModalProps {
   isOpen: boolean;
@@ -116,7 +116,7 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
   onWithdrawSuccess,
 }) => {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
-  const [amount, setAmount] = useState<number>(100);
+  const [amount, setAmount] = useState<number>(20);
   const [withdrawAmount, setWithdrawAmount] = useState<number>(20);
   const [withdrawWallet, setWithdrawWallet] = useState('');
   const [receiptImage, setReceiptImage] = useState<string>('');
@@ -183,7 +183,9 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
 
     if (tab === 'deposit') {
       if (!DEPOSIT_PLANS.includes(amount as (typeof DEPOSIT_PLANS)[number])) {
-        setErrorMsg('Selecciona un plan válido: $100, $200, $300, $400 o $500 USD.');
+        setErrorMsg(
+          'Selecciona un plan válido: $20, $40, $60, $80, $200, $300, $400 o $500 USD.'
+        );
         return;
       }
       if (!receiptImage) {
@@ -315,7 +317,7 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
           </div>
         ) : tab === 'deposit' ? (
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-            {/* Plans Selector ($100, $200, $300, $400, $500) */}
+            {/* Plans Selector ($20, $40, $60, $80, $200, $300, $400, $500) */}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-semibold text-slate-300">
@@ -325,7 +327,7 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
                   Nivel ${amount}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 {DEPOSIT_PLANS.map((val) => (
                   <button
                     key={val}

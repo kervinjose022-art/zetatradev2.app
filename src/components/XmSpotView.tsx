@@ -53,7 +53,7 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
     spotPairs.find((p) => p.symbol.includes('ETH')) || spotPairs[0]
   );
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
-  const [amountUsd, setAmountUsd] = useState<string>('100');
+  const [amountUsd, setAmountUsd] = useState<string>('20');
 
   const effectiveNowMs = nowMs ?? Date.now();
   const nowDate = new Date(effectiveNowMs);
@@ -172,8 +172,8 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
               onChange={(e) => setAmountUsd(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white font-mono font-bold tabular-nums focus:outline-none focus:border-emerald-500"
             />
-            <div className="grid grid-cols-5 gap-1.5">
-              {[100, 200, 300, 400, 500].map((val) => (
+            <div className="grid grid-cols-4 gap-1.5">
+              {[20, 40, 60, 80, 200, 300, 400, 500].map((val) => (
                 <button
                   key={val}
                   type="button"
@@ -238,7 +238,7 @@ export const XmSpotView: React.FC<XmSpotViewProps> = ({
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed">
-            Todos los planes ($100, $200, $300, $400, $500) recuperan en 20 días ganando 5% diario dividido entre estas 3 señales ({userCountry}).
+            Todos los planes ($20, $40, $60, $80, $200, $300, $400, $500) recuperan en 20 días ganando 5% diario dividido entre estas 3 señales ({userCountry}).
           </p>
 
           <div className="space-y-2.5">

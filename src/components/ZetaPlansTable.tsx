@@ -112,15 +112,15 @@ export const ZetaPlansTable: React.FC<ZetaPlansTableProps> = ({
 
         {showAllDays && (
           <div className="border-t border-slate-800 overflow-x-auto max-h-72 overflow-y-auto">
-            <table className="w-full text-left text-xs border-collapse min-w-[520px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[700px]">
               <thead className="sticky top-0 bg-[#090f1e] text-slate-400 border-b border-slate-800 text-[11px] z-10">
                 <tr>
                   <th className="py-2 px-3 font-bold">Día</th>
-                  <th className="py-2 px-3 font-bold">Plan $100</th>
-                  <th className="py-2 px-3 font-bold">Plan $200</th>
-                  <th className="py-2 px-3 font-bold">Plan $300</th>
-                  <th className="py-2 px-3 font-bold">Plan $400</th>
-                  <th className="py-2 px-3 font-bold">Plan $500</th>
+                  {INVESTMENT_PLANS_TABLE.map((row) => (
+                    <th key={row.plan} className="py-2 px-3 font-bold whitespace-nowrap">
+                      Plan ${row.plan}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 font-mono tabular-nums">

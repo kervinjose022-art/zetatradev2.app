@@ -175,13 +175,13 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
           />
         </div>
 
-        {realBalance < 100 && (
+        {realBalance < 20 && (
           <button
             type="button"
             onClick={onOpenDeposit}
             className="w-full py-2.5 rounded-xl bg-[#52a61b] hover:bg-[#479316] text-white font-bold text-xs cursor-pointer"
           >
-            Activar Plan desde $100 USDT (BEP-20)
+            Activar Plan desde $20 USDT (BEP-20)
           </button>
         )}
       </div>

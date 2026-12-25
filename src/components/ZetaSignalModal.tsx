@@ -20,7 +20,7 @@ export interface DailySignalSlot {
 }
 
 export interface InvestmentPlanRow {
-  plan: 100 | 200 | 300 | 400 | 500;
+  plan: 20 | 40 | 60 | 80 | 200 | 300 | 400 | 500;
   perSignalDisplay: number;
   dailyTotal: number;
   day20Total: number;
@@ -28,7 +28,10 @@ export interface InvestmentPlanRow {
 }
 
 export const INVESTMENT_PLANS_TABLE: InvestmentPlanRow[] = [
-  { plan: 100, perSignalDisplay: 1.67, dailyTotal: 5, day20Total: 100, day40Total: 200 },
+  { plan: 20, perSignalDisplay: 0.33, dailyTotal: 1, day20Total: 20, day40Total: 40 },
+  { plan: 40, perSignalDisplay: 0.67, dailyTotal: 2, day20Total: 40, day40Total: 80 },
+  { plan: 60, perSignalDisplay: 1.0, dailyTotal: 3, day20Total: 60, day40Total: 120 },
+  { plan: 80, perSignalDisplay: 1.33, dailyTotal: 4, day20Total: 80, day40Total: 160 },
   { plan: 200, perSignalDisplay: 3.33, dailyTotal: 10, day20Total: 200, day40Total: 400 },
   { plan: 300, perSignalDisplay: 5.0, dailyTotal: 15, day20Total: 300, day40Total: 600 },
   { plan: 400, perSignalDisplay: 6.67, dailyTotal: 20, day20Total: 400, day40Total: 800 },
@@ -36,12 +39,13 @@ export const INVESTMENT_PLANS_TABLE: InvestmentPlanRow[] = [
 ];
 
 export function resolvePlanTier(amount: number): InvestmentPlanRow | null {
-  if (!amount || amount < 100) return null;
-  if (amount >= 500) return INVESTMENT_PLANS_TABLE[4];
-  if (amount >= 400) return INVESTMENT_PLANS_TABLE[3];
-  if (amount >= 300) return INVESTMENT_PLANS_TABLE[2];
-  if (amount >= 200) return INVESTMENT_PLANS_TABLE[1];
-  return INVESTMENT_PLANS_TABLE[0];
+  if (!amount || amount < 20) return null;
+  for (let i = INVESTMENT_PLANS_TABLE.length - 1; i >= 0; i--) {
+    if (amount >= INVESTMENT_PLANS_TABLE[i].plan) {
+      return INVESTMENT_PLANS_TABLE[i];
+    }
+  }
+  return null;
 }
 
 export const DAILY_SIGNAL_SLOTS: DailySignalSlot[] = [
@@ -235,8 +239,10 @@ export const ZetaSignalModal: React.FC<ZetaSignalModalProps> = ({
 
           <h3 className="text-lg font-bold text-slate-900 mb-2">Saldo Real en $0.00</h3>
           <p className="text-xs text-slate-600 leading-relaxed mb-5">
-            Deposita un plan de <strong>$100, $200, $300, $400 o $500</strong> para ganar{' '}
-            <strong>1.67% por señal</strong> (<strong>5% diario</strong> entre las 3 señales) y recuperar tu capital en 20 días.
+            Deposita un plan de{' '}
+            <strong>$20, $40, $60, $80, $200, $300, $400 o $500</strong> para ganar{' '}
+            <strong>1.67% por señal</strong> (<strong>5% diario</strong> entre las 3 señales) y
+            recuperar tu capital en 20 días.
           </p>
 
           <button
