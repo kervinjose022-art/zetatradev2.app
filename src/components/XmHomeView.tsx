@@ -98,7 +98,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
     formatTimeInTimezone(getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs, userTimezone)
   );
   const announcements = [
-    'Planes $20, $40, $60, $80, $200, $300, $400 y $500 · Ganancia 5% diaria en 3 señales · Recuperación en 20 días.',
+    'Planes $10, $20, $40, $60, $80, $200, $300, $400 y $500 · Ganancia 5% diaria en 3 señales · Recuperación en 20 días.',
     `Señales diarias en ${userCountry}: ${localSlotTimes[0]}, ${localSlotTimes[1]} y ${localSlotTimes[2]} — Confirma tu orden y acredita ganancias.`,
     'Depósitos USDT BEP-20 verificados directo a tu Saldo Real sin comisiones ocultas.',
   ];
@@ -205,7 +205,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                 Proteger los fondos y la privacidad de nuestros clientes es nuestra máxima prioridad.
               </h1>
               <p className="text-xs sm:text-sm text-slate-200/95 font-medium leading-snug max-w-md">
-                Planes $20 a $500 · 5% diario en 3 señales · Recuperación en 20 días.
+                Planes $10 a $500 · 5% diario en 3 señales · Recuperación en 20 días.
               </p>
             </div>
 
@@ -302,7 +302,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                   <p className="text-[11px] text-slate-400">
                     {userBalance > 0
                       ? `Meta hoy: +$${dailyEarningsPreview.toFixed(2)} USD entre 3 señales`
-                      : 'Activa desde $20 USD · Recuperas tu inversión en 20 días'}
+                      : 'Activa desde $10 USD · Recuperas tu inversión en 20 días'}
                   </p>
                 </div>
               </div>
@@ -380,7 +380,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
                         </div>
                       ) : (
                         <div className="text-[11px] text-slate-400">
-                          {isReady ? 'Requiere depósito ($20-$500)' : `Abre en ${formatCountdown(remainingMs)}`}
+                          {isReady ? 'Requiere depósito ($10-$500)' : `Abre en ${formatCountdown(remainingMs)}`}
                         </div>
                       )}
                     </div>
@@ -439,7 +439,7 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
 
             <h3 className="text-xl font-black text-white tracking-tight">Depositar ahora</h3>
             <p className="text-xs text-slate-300 mt-1 max-w-xs leading-relaxed">
-              Planes desde $20 hasta $500 USDT (BEP-20) con 5% de ganancia diaria.
+              Planes desde $10 hasta $500 USDT (BEP-20) con 5% de ganancia diaria.
             </p>
           </section>
         </div>

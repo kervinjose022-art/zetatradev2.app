@@ -112,7 +112,7 @@ export const ZetaPlansTable: React.FC<ZetaPlansTableProps> = ({
 
         {showAllDays && (
           <div className="border-t border-slate-800 overflow-x-auto max-h-72 overflow-y-auto">
-            <table className="w-full text-left text-xs border-collapse min-w-[700px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[760px]">
               <thead className="sticky top-0 bg-[#090f1e] text-slate-400 border-b border-slate-800 text-[11px] z-10">
                 <tr>
                   <th className="py-2 px-3 font-bold">Día</th>

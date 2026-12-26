@@ -337,7 +337,7 @@ export const BrokerAuthModal: React.FC<BrokerAuthModalProps> = ({
               <p className="text-[11px] text-slate-400">
                 {tab === 'login'
                   ? 'Ingresa a tu cuenta real de inversión'
-                  : 'Saldo inicial $0.00 · Planes desde $20 USD'}
+                  : 'Saldo inicial $0.00 · Planes desde $10 USD'}
               </p>
             </div>
           </div>
