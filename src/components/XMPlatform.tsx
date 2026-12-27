@@ -26,7 +26,11 @@ import { XmProfileView } from './XmProfileView';
 import { XmSpotView } from './XmSpotView';
 import { XmOrderModal } from './XmOrderModal';
 import { XmAssetPickerSheet } from './XmAssetPickerSheet';
-import { BrokerDepositModal, BrokerDepositRequest } from './BrokerDepositModal';
+import {
+  BrokerDepositModal,
+  BrokerDepositRequest,
+  BrokerWithdrawalRequest,
+} from './BrokerDepositModal';
 import { BrokerAuthModal, BrokerUser } from './BrokerAuthModal';
 import { BrokerAdminModal } from './BrokerAdminModal';
 import { XmApkModal } from './XmApkModal';
@@ -64,6 +68,8 @@ import {
   formatTimeInTimezone,
   getSignalWindowForToday,
   getTradingDayKey,
+  getWithdrawalScheduleInfo,
+  MIN_WITHDRAWAL_AMOUNT,
   resolveCountryForTimezone,
 } from '../utils/timezones';
 
@@ -181,6 +187,16 @@ export const XMPlatform: React.FC = () => {
   const [deposits, setDeposits] = useState<BrokerDepositRequest[]>(() => {
     try {
       const s = localStorage.getItem('zetatrade_deposits_v3');
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Withdrawal requests
+  const [withdrawals, setWithdrawals] = useState<BrokerWithdrawalRequest[]>(() => {
+    try {
+      const s = localStorage.getItem('zetatrade_withdrawals_v1');
       return s ? JSON.parse(s) : [];
     } catch {
       return [];
@@ -324,6 +340,12 @@ export const XMPlatform: React.FC = () => {
 
   useEffect(() => {
     try {
+      localStorage.setItem('zetatrade_withdrawals_v1', JSON.stringify(withdrawals));
+    } catch {}
+  }, [withdrawals]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem('zetatrade_accounting_v2', JSON.stringify(accountingEntries));
     } catch {}
   }, [accountingEntries]);
@@ -346,6 +368,7 @@ export const XMPlatform: React.FC = () => {
       realBalance: Math.max(0, Number(user.realBalance) || 0),
       demoBalance: 0,
       totalProfit: Math.max(0, Number(user.totalProfit) || 0),
+      withdrawnProfit: Math.max(0, Number(user.withdrawnProfit) || 0),
       totalLoss: Math.max(0, Number(user.totalLoss) || 0),
       role: user.role || 'user',
       status: user.status || 'active',
@@ -367,10 +390,11 @@ export const XMPlatform: React.FC = () => {
     }
   };
 
-  // Real-time Firestore Auth + User Profile + User Deposits sync
+  // Real-time Firestore Auth + User Profile + User Deposits & Withdrawals sync
   useEffect(() => {
     let unsubUserDoc: (() => void) | null = null;
     let unsubUserDeposits: (() => void) | null = null;
+    let unsubUserWithdrawals: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
       if (unsubUserDoc) {
@@ -380,6 +404,10 @@ export const XMPlatform: React.FC = () => {
       if (unsubUserDeposits) {
         unsubUserDeposits();
         unsubUserDeposits = null;
+      }
+      if (unsubUserWithdrawals) {
+        unsubUserWithdrawals();
+        unsubUserWithdrawals = null;
       }
 
       if (!fbUser) {
@@ -405,6 +433,7 @@ export const XMPlatform: React.FC = () => {
               realBalance: 0,
               demoBalance: 0,
               totalProfit: 0,
+              withdrawnProfit: 0,
               totalLoss: 0,
               role: isAdm ? 'admin' : 'user',
               status: 'active',
@@ -455,12 +484,31 @@ export const XMPlatform: React.FC = () => {
             } catch {}
           }
         );
+
+        const userWdsQuery = query(
+          collection(db, 'zetatrade_withdrawals'),
+          where('userId', '==', fbUser.uid),
+          limit(50)
+        );
+        unsubUserWithdrawals = onSnapshot(
+          userWdsQuery,
+          (snap) => {
+            const myWds = snap.docs.map((d) => d.data() as BrokerWithdrawalRequest);
+            setWithdrawals(myWds);
+          },
+          (error) => {
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'zetatrade_withdrawals');
+            } catch {}
+          }
+        );
       }
     });
 
     return () => {
       if (unsubUserDoc) unsubUserDoc();
       if (unsubUserDeposits) unsubUserDeposits();
+      if (unsubUserWithdrawals) unsubUserWithdrawals();
       unsubAuth();
     };
   }, []);
@@ -470,14 +518,17 @@ export const XMPlatform: React.FC = () => {
       return;
     }
     try {
-      const [usersSnap, depsSnap] = await Promise.all([
+      const [usersSnap, depsSnap, wdsSnap] = await Promise.all([
         getDocs(query(collection(db, 'zetatrade_users'), limit(100))),
         getDocs(query(collection(db, 'zetatrade_deposits'), limit(100))),
+        getDocs(query(collection(db, 'zetatrade_withdrawals'), limit(100))),
       ]);
       const cloudUsers = usersSnap.docs.map((d) => d.data() as BrokerUser);
       const cloudDeps = depsSnap.docs.map((d) => d.data() as BrokerDepositRequest);
+      const cloudWds = wdsSnap.docs.map((d) => d.data() as BrokerWithdrawalRequest);
       setRegisteredUsers(cloudUsers);
       setDeposits(cloudDeps);
+      setWithdrawals(cloudWds);
     } catch (error) {
       try {
         handleFirestoreError(error, OperationType.LIST, 'zetatrade_admin_fetch');
@@ -491,6 +542,7 @@ export const XMPlatform: React.FC = () => {
 
     const usersQuery = query(collection(db, 'zetatrade_users'), limit(100));
     const depsQuery = query(collection(db, 'zetatrade_deposits'), limit(100));
+    const wdsQuery = query(collection(db, 'zetatrade_withdrawals'), limit(100));
 
     const unsubUsers = onSnapshot(
       usersQuery,
@@ -518,9 +570,23 @@ export const XMPlatform: React.FC = () => {
       }
     );
 
+    const unsubWds = onSnapshot(
+      wdsQuery,
+      (snap) => {
+        const cloudWds = snap.docs.map((d) => d.data() as BrokerWithdrawalRequest);
+        setWithdrawals(cloudWds);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'zetatrade_withdrawals');
+        } catch {}
+      }
+    );
+
     return () => {
       unsubUsers();
       unsubDeps();
+      unsubWds();
     };
   }, [isAdminModalOpen, isFirebaseAdminReady]);
 
@@ -775,6 +841,18 @@ export const XMPlatform: React.FC = () => {
       : baseCapitalWithoutProfits >= 10
       ? baseCapitalWithoutProfits
       : realBalance;
+  const availableProfit = currentUser
+    ? Math.min(
+        Math.max(
+          0,
+          Math.round(
+            ((currentUser.totalProfit || 0) - (currentUser.withdrawnProfit || 0)) * 100
+          ) / 100
+        ),
+        Math.max(0, Math.round(realBalance * 100) / 100)
+      )
+    : 0;
+
   const activePlanAmount = resolvePlanTier(rawPlanBase)?.plan || 0;
 
   const handleUpdateCountryTimezone = async (country: string, timezone: string) => {
@@ -1052,6 +1130,7 @@ export const XMPlatform: React.FC = () => {
               <XmProfileView
                 currentUser={currentUser}
                 realBalance={realBalance}
+                availableProfit={availableProfit}
                 activePlanAmount={activePlanAmount}
                 userTimezone={activeTimezone}
                 userCountry={activeCountry}
@@ -1068,10 +1147,23 @@ export const XMPlatform: React.FC = () => {
                       )
                     : []
                 }
+                userWithdrawals={
+                  currentUser
+                    ? withdrawals.filter(
+                        (w) =>
+                          w.userId === currentUser.id ||
+                          w.userEmail.toLowerCase() === currentUser.email.toLowerCase()
+                      )
+                    : []
+                }
                 onOpenAdmin={() => setIsAdminModalOpen(true)}
                 onOpenAuth={() => setIsAuthModalOpen(true)}
                 onOpenDeposit={() => {
                   setDepositModalInitialTab('deposit');
+                  setIsDepositModalOpen(true);
+                }}
+                onOpenWithdraw={() => {
+                  setDepositModalInitialTab('withdraw');
                   setIsDepositModalOpen(true);
                 }}
                 onOpenApkModal={() => setIsApkModalOpen(true)}
@@ -1312,6 +1404,8 @@ export const XMPlatform: React.FC = () => {
         isOpen={isDepositModalOpen}
         onClose={() => setIsDepositModalOpen(false)}
         userBalance={realBalance}
+        availableProfit={availableProfit}
+        nowMs={nowMs}
         userTimezone={activeTimezone}
         userCountry={activeCountry}
         initialTab={depositModalInitialTab}
@@ -1359,29 +1453,98 @@ export const XMPlatform: React.FC = () => {
           setDeposits((prev) => [newDep, ...prev.filter((d) => d.id !== cleanId)]);
           showToast(`Comprobante del Plan $${newDep.amount} USD enviado a Firebase para aprobación.`);
         }}
-        onWithdrawSuccess={(amt) => {
-          const nextBal = Math.round(Math.max(0, realBalance - amt) * 100) / 100;
-          setRealBalance(nextBal);
-          if (currentUser) {
-            const updatedUser = { ...currentUser, realBalance: nextBal };
-            setRegisteredUsers((prev) =>
-              prev.map((u) => (u.id === currentUser.id ? updatedUser : u))
-            );
-            setCurrentUser(updatedUser);
-            void syncTraderToFirestore(updatedUser);
+        onWithdrawSubmit={async ({ amount, walletAddress }) => {
+          if (!auth.currentUser || !currentUser) {
+            setIsDepositModalOpen(false);
+            setIsAuthModalOpen(true);
+            showToast('Inicia sesión primero para solicitar tu retiro.');
+            throw new Error('Debes iniciar sesión antes de solicitar un retiro.');
           }
+
+          const schedule = getWithdrawalScheduleInfo(nowMs, activeTimezone);
+          if (!schedule.isWithdrawalDay) {
+            throw new Error(
+              `Los retiros solo están habilitados los días 10, 20 y 30 de cada mes. Próximo día: ${schedule.nextLabel}.`
+            );
+          }
+          if (amount < MIN_WITHDRAWAL_AMOUNT) {
+            throw new Error(`El retiro mínimo es de $${MIN_WITHDRAWAL_AMOUNT} USD en ganancias.`);
+          }
+          if (amount > availableProfit) {
+            throw new Error(
+              `Solo puedes retirar ganancias disponibles ($${availableProfit.toFixed(2)} USD).`
+            );
+          }
+          const cleanWallet = walletAddress.trim().slice(0, 140);
+          if (cleanWallet.length < 10) {
+            throw new Error('Ingresa una dirección USDT BEP-20 válida.');
+          }
+
+          const cleanId = `wd_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+          const newWd: BrokerWithdrawalRequest = {
+            id: cleanId,
+            userId: auth.currentUser.uid,
+            userName: (currentUser.name || auth.currentUser.displayName || 'Trader').slice(0, 120),
+            userEmail: (
+              currentUser.email ||
+              auth.currentUser.email ||
+              'trader@zetatrade.com'
+            ).slice(0, 160),
+            amount: Math.round(amount * 100) / 100,
+            walletAddress: cleanWallet,
+            network: 'BEP-20',
+            status: 'pending',
+            createdAt: new Date().toLocaleString('es-ES', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          };
+
+          try {
+            await setDoc(doc(db, 'zetatrade_withdrawals', cleanId), newWd);
+          } catch (err) {
+            showToast('Error al guardar la solicitud de retiro en Firebase.');
+            try {
+              handleFirestoreError(err, OperationType.CREATE, `zetatrade_withdrawals/${cleanId}`);
+            } catch (wrappedErr) {
+              throw wrappedErr;
+            }
+          }
+
+          const nextBal = Math.round(Math.max(0, realBalance - newWd.amount) * 100) / 100;
+          const nextWithdrawn =
+            Math.round(((currentUser.withdrawnProfit || 0) + newWd.amount) * 100) / 100;
+          const updatedUser: BrokerUser = {
+            ...currentUser,
+            realBalance: nextBal,
+            withdrawnProfit: nextWithdrawn,
+          };
+
+          setWithdrawals((prev) => [newWd, ...prev.filter((w) => w.id !== cleanId)]);
+          setRealBalance(nextBal);
+          setRegisteredUsers((prev) =>
+            prev.map((u) => (u.id === currentUser.id ? updatedUser : u))
+          );
+          setCurrentUser(updatedUser);
+          void syncTraderToFirestore(updatedUser);
+
           setAccountingEntries((prev) => [
             {
               id: `acc_wd_${Date.now()}`,
-              label: 'Retirada de fondos',
-              detail: 'Procesado a billetera BEP-20',
-              amount: amt,
+              label: 'Solicitud de retiro (Ganancias)',
+              detail: `BEP-20: ${cleanWallet.slice(0, 12)}…`,
+              amount: newWd.amount,
               isPositive: false,
               timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
             },
             ...prev,
           ]);
-          showToast(`¡Retiro de $${amt.toFixed(2)} USD procesado!`);
+          showToast(
+            `¡Solicitud de retiro por $${newWd.amount.toFixed(2)} USD enviada al administrador!`,
+            4000
+          );
         }}
       />
 
@@ -1422,8 +1585,122 @@ export const XMPlatform: React.FC = () => {
         )}
         users={registeredUsers}
         deposits={deposits}
+        withdrawals={withdrawals}
         onRefreshCloudData={() => {
           void fetchAdminCloudData();
+        }}
+        onApproveWithdrawal={async (withdrawalId) => {
+          if (!auth.currentUser || !isFirebaseAdmin(auth.currentUser.email)) {
+            showToast('Conecta Google Admin arriba para aprobar retiros en Firebase.');
+            return;
+          }
+          const target = withdrawals.find((w) => w.id === withdrawalId);
+          if (!target || target.status !== 'pending') return;
+          const reviewedAt = new Date().toLocaleString('es-ES', {
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          try {
+            await updateDoc(doc(db, 'zetatrade_withdrawals', withdrawalId), {
+              status: 'approved',
+              reviewedAt,
+            });
+            setWithdrawals((prev) =>
+              prev.map((w) =>
+                w.id === withdrawalId ? { ...w, status: 'approved', reviewedAt } : w
+              )
+            );
+            showToast(
+              `Retiro de $${target.amount.toFixed(2)} USD marcado como PAGADO para ${target.userName}.`
+            );
+          } catch (error) {
+            showToast('Error al marcar el retiro como pagado en Firebase.');
+            try {
+              handleFirestoreError(
+                error,
+                OperationType.UPDATE,
+                `zetatrade_withdrawals/${withdrawalId}`
+              );
+            } catch {}
+          }
+        }}
+        onRejectWithdrawal={async (withdrawalId) => {
+          if (!auth.currentUser || !isFirebaseAdmin(auth.currentUser.email)) {
+            showToast('Conecta Google Admin arriba para rechazar retiros en Firebase.');
+            return;
+          }
+          const target = withdrawals.find((w) => w.id === withdrawalId);
+          if (!target || target.status !== 'pending') return;
+          const reviewedAt = new Date().toLocaleString('es-ES', {
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          try {
+            await updateDoc(doc(db, 'zetatrade_withdrawals', withdrawalId), {
+              status: 'rejected',
+              reviewedAt,
+            });
+            setWithdrawals((prev) =>
+              prev.map((w) =>
+                w.id === withdrawalId ? { ...w, status: 'rejected', reviewedAt } : w
+              )
+            );
+
+            const matchedUser = registeredUsers.find(
+              (u) =>
+                u.id === target.userId ||
+                u.email.toLowerCase() === target.userEmail.toLowerCase()
+            );
+            const targetUserId = matchedUser?.id || target.userId;
+            const nextBal =
+              Math.round(((matchedUser?.realBalance || 0) + target.amount) * 100) / 100;
+            const nextWithdrawn =
+              Math.round(Math.max(0, (matchedUser?.withdrawnProfit || 0) - target.amount) * 100) /
+              100;
+
+            await updateDoc(doc(db, 'zetatrade_users', targetUserId), {
+              realBalance: nextBal,
+              withdrawnProfit: nextWithdrawn,
+            });
+
+            setRegisteredUsers((prev) =>
+              prev.map((u) =>
+                u.id === targetUserId
+                  ? { ...u, realBalance: nextBal, withdrawnProfit: nextWithdrawn }
+                  : u
+              )
+            );
+
+            if (
+              currentUser &&
+              (currentUser.id === targetUserId ||
+                currentUser.email.toLowerCase() === target.userEmail.toLowerCase())
+            ) {
+              setRealBalance(nextBal);
+              setCurrentUser({
+                ...currentUser,
+                realBalance: nextBal,
+                withdrawnProfit: nextWithdrawn,
+              });
+            }
+
+            showToast(
+              `Retiro rechazado. $${target.amount.toFixed(2)} USD reembolsados a ${target.userName}.`
+            );
+          } catch (error) {
+            showToast('Error al rechazar/reembolsar el retiro en Firebase.');
+            try {
+              handleFirestoreError(
+                error,
+                OperationType.UPDATE,
+                `zetatrade_withdrawals/${withdrawalId}`
+              );
+            } catch {}
+          }
         }}
         onApproveDeposit={async (depositId) => {
           if (!auth.currentUser || !isFirebaseAdmin(auth.currentUser.email)) {

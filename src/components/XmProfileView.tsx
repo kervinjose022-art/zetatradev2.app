@@ -13,9 +13,12 @@ import {
   X,
   Receipt,
   Globe,
+  ArrowUpCircle,
+  Copy,
+  Wallet,
 } from 'lucide-react';
 import { BrokerUser } from './BrokerAuthModal';
-import { BrokerDepositRequest } from './BrokerDepositModal';
+import { BrokerDepositRequest, BrokerWithdrawalRequest } from './BrokerDepositModal';
 import { DAILY_SIGNAL_SLOTS, INVESTMENT_PLANS_TABLE, resolvePlanTier } from './ZetaSignalModal';
 import { isFirebaseAdmin } from '../firebase';
 import {
@@ -31,15 +34,18 @@ import {
 interface XmProfileViewProps {
   currentUser: BrokerUser | null;
   realBalance: number;
+  availableProfit?: number;
   activePlanAmount?: number;
   userTimezone?: string;
   userCountry?: string;
   nowMs?: number;
   onUpdateCountryTimezone?: (country: string, timezone: string) => void;
   userDeposits?: BrokerDepositRequest[];
+  userWithdrawals?: BrokerWithdrawalRequest[];
   onOpenAdmin: () => void;
   onOpenAuth: () => void;
   onOpenDeposit: () => void;
+  onOpenWithdraw?: () => void;
   onLogout: () => void;
   onOpenApkModal?: () => void;
 }
@@ -47,15 +53,18 @@ interface XmProfileViewProps {
 export const XmProfileView: React.FC<XmProfileViewProps> = ({
   currentUser,
   realBalance,
+  availableProfit = 0,
   activePlanAmount = 0,
   userTimezone = MASTER_SIGNAL_TIMEZONE,
   userCountry = 'Venezuela',
   nowMs,
   onUpdateCountryTimezone,
   userDeposits = [],
+  userWithdrawals = [],
   onOpenAdmin,
   onOpenAuth,
   onOpenDeposit,
+  onOpenWithdraw,
   onLogout,
   onOpenApkModal,
 }) => {
@@ -64,6 +73,7 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
   >(null);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [copiedWalletId, setCopiedWalletId] = useState<string | null>(null);
 
   const effectiveNowMs = nowMs ?? Date.now();
   const nowDate = new Date(effectiveNowMs);
@@ -175,6 +185,28 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
           />
         </div>
 
+        <div className="flex items-center justify-between gap-2 pt-1 text-[11px] bg-slate-950/60 border border-slate-800/70 rounded-xl px-3 py-2">
+          <div className="flex items-center gap-1.5 text-slate-300">
+            <Wallet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>
+              Ganancias retirables:{' '}
+              <strong className="font-mono text-emerald-400 tabular-nums">
+                ${Math.max(0, availableProfit).toFixed(2)}
+              </strong>
+            </span>
+          </div>
+          {onOpenWithdraw && (
+            <button
+              type="button"
+              onClick={onOpenWithdraw}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <ArrowUpCircle className="w-3 h-3" />
+              <span>Retirar</span>
+            </button>
+          )}
+        </div>
+
         {realBalance < 10 && (
           <button
             type="button"
@@ -223,6 +255,70 @@ export const XmProfileView: React.FC<XmProfileViewProps> = ({
                     ? 'Rechazado'
                     : 'Pendiente'}
                 </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* User Withdrawal Requests Status */}
+      {currentUser && userWithdrawals.length > 0 && (
+        <div className="bg-[#0b1325] border border-amber-500/30 rounded-2xl p-4 shadow-xl space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+              <ArrowUpCircle className="w-4 h-4 text-amber-400" />
+              <span>Mis Solicitudes de Retiro</span>
+            </div>
+            <span className="text-[10px] text-slate-400 font-mono">
+              {userWithdrawals.length} retiro(s)
+            </span>
+          </div>
+          <div className="space-y-2">
+            {userWithdrawals.slice(0, 6).map((wd) => (
+              <div
+                key={wd.id}
+                className="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2.5 text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono font-black text-white tabular-nums">
+                      -${wd.amount.toFixed(2)} USDT
+                    </div>
+                    <div className="text-[10px] text-slate-500">{wd.createdAt}</div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                      wd.status === 'approved'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        : wd.status === 'rejected'
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                    }`}
+                  >
+                    {wd.status === 'approved'
+                      ? 'Pagado'
+                      : wd.status === 'rejected'
+                      ? 'Rechazado'
+                      : 'Pendiente'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2 py-1.5">
+                  <span className="font-mono text-[10px] text-amber-200 truncate select-all">
+                    {wd.walletAddress}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(wd.walletAddress);
+                      setCopiedWalletId(wd.id);
+                      setTimeout(() => setCopiedWalletId(null), 1800);
+                    }}
+                    className="text-[10px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>{copiedWalletId === wd.id ? 'Copiado' : 'Copiar'}</span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>

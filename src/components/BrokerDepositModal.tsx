@@ -12,12 +12,17 @@ import {
   Trash2,
   FileCheck2,
   TrendingUp,
+  AlertCircle,
+  CalendarClock,
 } from 'lucide-react';
 import { DAILY_SIGNAL_SLOTS, resolvePlanTier } from './ZetaSignalModal';
+import { WithdrawalCalendar3D } from './WithdrawalCalendar3D';
 import {
   formatTimeInTimezone,
   getSignalWindowForToday,
+  getWithdrawalScheduleInfo,
   MASTER_SIGNAL_TIMEZONE,
+  MIN_WITHDRAWAL_AMOUNT,
 } from '../utils/timezones';
 
 export interface BrokerDepositRequest {
@@ -33,6 +38,19 @@ export interface BrokerDepositRequest {
   createdAt: string;
 }
 
+export interface BrokerWithdrawalRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  amount: number;
+  walletAddress: string;
+  network: 'BEP-20';
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  reviewedAt?: string;
+}
+
 export const BEP20_DEPOSIT_ADDRESS = '0x29f0f1edd5258ee3b7553bff665df4d1dd811af0';
 export const DEPOSIT_PLANS = [10, 20, 40, 60, 80, 200, 300, 400, 500] as const;
 
@@ -40,6 +58,8 @@ interface BrokerDepositModalProps {
   isOpen: boolean;
   onClose: () => void;
   userBalance: number;
+  availableProfit?: number;
+  nowMs?: number;
   userTimezone?: string;
   userCountry?: string;
   initialTab?: 'deposit' | 'withdraw';
@@ -48,7 +68,10 @@ interface BrokerDepositModalProps {
     method: 'usdt';
     receiptImage: string;
   }) => Promise<void> | void;
-  onWithdrawSuccess: (amount: number) => void;
+  onWithdrawSubmit: (payload: {
+    amount: number;
+    walletAddress: string;
+  }) => Promise<void> | void;
 }
 
 const compressReceiptImage = (file: File): Promise<string> => {
@@ -109,15 +132,17 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
   isOpen,
   onClose,
   userBalance,
+  availableProfit = 0,
+  nowMs,
   userTimezone = MASTER_SIGNAL_TIMEZONE,
   userCountry = 'Venezuela',
   initialTab = 'deposit',
   onDepositSubmit,
-  onWithdrawSuccess,
+  onWithdrawSubmit,
 }) => {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
   const [amount, setAmount] = useState<number>(10);
-  const [withdrawAmount, setWithdrawAmount] = useState<number>(20);
+  const [withdrawAmount, setWithdrawAmount] = useState<number>(MIN_WITHDRAWAL_AMOUNT);
   const [withdrawWallet, setWithdrawWallet] = useState('');
   const [receiptImage, setReceiptImage] = useState<string>('');
   const [receiptName, setReceiptName] = useState<string>('');
@@ -144,10 +169,18 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
   const dailyGain = matchedTier ? matchedTier.dailyTotal : Math.round(amount * 0.05 * 100) / 100;
   const day20Total = matchedTier ? matchedTier.day20Total : amount;
   const day40Total = matchedTier ? matchedTier.day40Total : amount * 2;
-  const nowDate = new Date();
+  const effectiveNowMs = nowMs ?? Date.now();
+  const nowDate = new Date(effectiveNowMs);
   const localTimes = DAILY_SIGNAL_SLOTS.map((s) =>
     formatTimeInTimezone(getSignalWindowForToday(s, nowDate, userTimezone).startUtcMs, userTimezone)
   );
+  const schedule = getWithdrawalScheduleInfo(effectiveNowMs, userTimezone);
+  const effectiveAvailableProfit = Math.max(
+    0,
+    Math.round(Math.min(availableProfit, userBalance) * 100) / 100
+  );
+  const canWithdrawNow =
+    schedule.isWithdrawalDay && effectiveAvailableProfit >= MIN_WITHDRAWAL_AMOUNT;
 
   const handleCopy = (text: string) => {
     navigator.clipboard?.writeText(text);
@@ -216,25 +249,52 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
         setIsSubmitting(false);
       }
     } else {
-      if (!withdrawAmount || withdrawAmount < 10) {
-        setErrorMsg('El retiro mínimo es de $10 USD.');
+      const cleanWallet = withdrawWallet.trim();
+      const roundedAmount = Math.round((Number(withdrawAmount) || 0) * 100) / 100;
+
+      if (!schedule.isWithdrawalDay) {
+        setErrorMsg(
+          `Los retiros solo están habilitados los días 10, 20 y 30 de cada mes. Próximo día: ${schedule.nextLabel}.`
+        );
         return;
       }
-      if (withdrawAmount > userBalance) {
-        setErrorMsg('Saldo real insuficiente para retirar esta cantidad.');
+      if (!roundedAmount || roundedAmount < MIN_WITHDRAWAL_AMOUNT) {
+        setErrorMsg(`El retiro mínimo es de $${MIN_WITHDRAWAL_AMOUNT} USD en ganancias.`);
         return;
       }
-      if (!withdrawWallet.trim() || withdrawWallet.trim().length < 10) {
-        setErrorMsg('Ingresa tu dirección USDT BEP-20 de destino.');
+      if (roundedAmount > effectiveAvailableProfit) {
+        setErrorMsg(
+          `Solo puedes retirar ganancias disponibles ($${effectiveAvailableProfit.toFixed(2)} USD). El capital depositado no es retirable.`
+        );
         return;
       }
-      onWithdrawSuccess(withdrawAmount);
-      setIsSuccess(true);
-      setTimeout(() => {
-        setIsSuccess(false);
-        setWithdrawWallet('');
-        onClose();
-      }, 1500);
+      if (cleanWallet.length < 10 || cleanWallet.length > 140) {
+        setErrorMsg('Ingresa una dirección USDT BEP-20 válida de destino.');
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        await onWithdrawSubmit({
+          amount: roundedAmount,
+          walletAddress: cleanWallet,
+        });
+        setIsSuccess(true);
+        setTimeout(() => {
+          setIsSuccess(false);
+          setWithdrawWallet('');
+          setWithdrawAmount(MIN_WITHDRAWAL_AMOUNT);
+          onClose();
+        }, 1800);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'No se pudo enviar la solicitud de retiro a Firebase. Verifica tu sesión e intenta de nuevo.'
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -307,12 +367,12 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
               <CheckCircle2 className="w-10 h-10" />
             </div>
             <h4 className="text-xl font-bold text-white">
-              {tab === 'deposit' ? '¡Comprobante Enviado!' : '¡Solicitud de Retiro Exitosa!'}
+              {tab === 'deposit' ? '¡Comprobante Enviado!' : '¡Solicitud de Retiro Enviada!'}
             </h4>
             <p className="text-sm text-slate-300 max-w-xs">
               {tab === 'deposit'
                 ? `Tu depósito del Plan $${amount} USD fue enviado al administrador para activar tu saldo real.`
-                : `Se han descontado $${withdrawAmount.toFixed(2)} USD de tu saldo real hacia tu billetera BEP-20.`}
+                : `Tu solicitud de retiro por $${Number(withdrawAmount).toFixed(2)} USD en ganancias fue registrada con tu dirección BEP-20 para revisión del administrador.`}
             </p>
           </div>
         ) : tab === 'deposit' ? (
@@ -494,37 +554,112 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
           </form>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            {/* Compact 3D Withdrawal Calendar */}
+            <WithdrawalCalendar3D
+              compact
+              nowMs={effectiveNowMs}
+              userTimezone={userTimezone}
+              userCountry={userCountry}
+            />
+
+            {/* Capital vs Withdrawable Profit Summary */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-3">
+                <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                  Saldo Real Total
+                </div>
+                <div className="font-mono font-black text-base text-slate-200 tabular-nums mt-0.5">
+                  ${userBalance.toFixed(2)}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Capital + ganancias</div>
+              </div>
+              <div className="bg-emerald-950/35 border border-emerald-500/35 rounded-2xl p-3">
+                <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-300">
+                  Ganancias Retirables
+                </div>
+                <div className="font-mono font-black text-base text-emerald-400 tabular-nums mt-0.5">
+                  ${effectiveAvailableProfit.toFixed(2)}
+                </div>
+                <div className="text-[10px] text-emerald-200/80 mt-0.5">Solo ganancias · Mín. $50</div>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2 rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-[11px] text-amber-200 leading-relaxed">
+              <CalendarClock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                Retiros cada <strong className="text-white">10 días</strong> (días{' '}
+                <strong className="text-amber-300">10, 20 y 30</strong> de cada mes), monto mínimo{' '}
+                <strong className="text-white">${MIN_WITHDRAWAL_AMOUNT} USD</strong>. Solo puedes retirar{' '}
+                <strong className="text-emerald-300">ganancias generadas</strong>, no el capital depositado.
+              </span>
+            </div>
+
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-semibold text-slate-400">Monto a Retirar (Saldo Real)</label>
-                <span className="text-xs font-mono font-bold text-amber-400 tabular-nums">
-                  Máx: ${userBalance.toFixed(2)} USD
-                </span>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  Monto a Retirar (USDT)
+                </label>
+                {effectiveAvailableProfit >= MIN_WITHDRAWAL_AMOUNT && (
+                  <button
+                    type="button"
+                    onClick={() => setWithdrawAmount(effectiveAvailableProfit)}
+                    className="text-[11px] font-mono font-bold text-amber-400 hover:text-amber-300 cursor-pointer tabular-nums"
+                  >
+                    Retirar máx: ${effectiveAvailableProfit.toFixed(2)}
+                  </button>
+                )}
               </div>
               <input
                 type="number"
-                min="10"
-                step="1"
+                min={MIN_WITHDRAWAL_AMOUNT}
+                step="0.01"
                 value={withdrawAmount}
                 onChange={(e) => setWithdrawAmount(Number(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white font-mono font-bold focus:border-amber-500 focus:outline-none"
-                placeholder="Ej. 50"
+                disabled={!canWithdrawNow || isSubmitting}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white font-mono font-bold focus:border-amber-500 focus:outline-none disabled:opacity-50"
+                placeholder={`Mínimo ${MIN_WITHDRAWAL_AMOUNT}`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                Tu Billetera USDT (Red BEP-20)
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                Tu Dirección de Retiro USDT (Red BEP-20) *
               </label>
               <input
                 type="text"
                 required
+                minLength={10}
+                maxLength={140}
                 value={withdrawWallet}
                 onChange={(e) => setWithdrawWallet(e.target.value)}
+                disabled={!canWithdrawNow || isSubmitting}
                 placeholder="0x..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-amber-500 focus:outline-none"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-amber-500 focus:outline-none disabled:opacity-50"
               />
+              <p className="text-[10px] text-slate-400 mt-1">
+                Esta dirección se enviará al administrador para procesar tu pago BEP-20.
+              </p>
             </div>
+
+            {!schedule.isWithdrawalDay && (
+              <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/25 p-2.5 rounded-xl flex items-start gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Hoy no es día de retiro en {userCountry}. Podrás retirar el próximo{' '}
+                  <strong className="text-white">{schedule.nextLabel}</strong>.
+                </span>
+              </div>
+            )}
+
+            {schedule.isWithdrawalDay && effectiveAvailableProfit < MIN_WITHDRAWAL_AMOUNT && (
+              <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 p-2.5 rounded-xl flex items-start gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Necesitas al menos <strong>${MIN_WITHDRAWAL_AMOUNT} USD</strong> en ganancias para solicitar un retiro. Actualmente tienes{' '}
+                  <strong>${effectiveAvailableProfit.toFixed(2)} USD</strong> retirables.
+                </span>
+              </div>
+            )}
 
             {errorMsg && (
               <div className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-xl font-medium">
@@ -534,9 +669,16 @@ export const BrokerDepositModal: React.FC<BrokerDepositModalProps> = ({
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20"
+              disabled={!canWithdrawNow || isSubmitting}
+              className="w-full py-3.5 rounded-xl font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-slate-950 shadow-amber-500/20"
             >
-              Solicitar Retiro de ${withdrawAmount} USD
+              {isSubmitting
+                ? 'Enviando solicitud...'
+                : !schedule.isWithdrawalDay
+                ? `Habilitado el ${schedule.nextLabel}`
+                : effectiveAvailableProfit < MIN_WITHDRAWAL_AMOUNT
+                ? `Mínimo $${MIN_WITHDRAWAL_AMOUNT} en ganancias`
+                : `Solicitar Retiro de $${Number(withdrawAmount || 0).toFixed(2)} USD`}
             </button>
           </form>
         )}

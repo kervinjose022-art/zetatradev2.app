@@ -31,7 +31,7 @@ service cloud.firestore {
 
     function isValidZetaTradeUser(data) {
       return data.keys().hasAll(['id', 'name', 'email', 'realBalance', 'demoBalance', 'role', 'status', 'createdAt'])
-        && data.keys().hasOnly(['id', 'uid', 'name', 'email', 'realBalance', 'demoBalance', 'totalProfit', 'totalLoss', 'role', 'status', 'country', 'timezone', 'createdAt', 'tradesCount', 'wonTradesCount'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'email', 'realBalance', 'demoBalance', 'totalProfit', 'withdrawnProfit', 'totalLoss', 'role', 'status', 'country', 'timezone', 'createdAt', 'tradesCount', 'wonTradesCount'])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && (!('uid' in data) || (data.uid is string && data.uid.size() <= 128))
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -39,6 +39,7 @@ service cloud.firestore {
         && data.realBalance is number && data.realBalance >= 0
         && data.demoBalance is number && data.demoBalance >= 0
         && (!('totalProfit' in data) || (data.totalProfit is number && data.totalProfit >= 0))
+        && (!('withdrawnProfit' in data) || (data.withdrawnProfit is number && data.withdrawnProfit >= 0))
         && (!('totalLoss' in data) || (data.totalLoss is number && data.totalLoss >= 0))
         && (!('tradesCount' in data) || (data.tradesCount is number && data.tradesCount >= 0))
         && (!('wonTradesCount' in data) || (data.wonTradesCount is number && data.wonTradesCount >= 0))
@@ -62,6 +63,21 @@ service cloud.firestore {
         && data.receiptImage is string && data.receiptImage.size() >= 10 && data.receiptImage.size() <= 450000
         && data.status in ['pending', 'approved', 'rejected']
         && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidZetaTradeWithdrawal(data) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'userEmail', 'amount', 'walletAddress', 'network', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'userName', 'userEmail', 'amount', 'walletAddress', 'network', 'status', 'createdAt', 'reviewedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160
+        && data.amount is number && data.amount >= 50 && data.amount <= 1000000
+        && data.walletAddress is string && data.walletAddress.size() >= 10 && data.walletAddress.size() <= 140
+        && data.network == 'BEP-20'
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64));
     }
 
     function isValidZetaMallProduct(data) {
@@ -273,6 +289,30 @@ service cloud.firestore {
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isValidId(depositId) && isAdmin();
+    }
+
+    // --- ZETATRADE WITHDRAWALS ---
+    match /zetatrade_withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isValidId(withdrawalId)
+        && isSignedIn()
+        && isValidZetaTradeWithdrawal(request.resource.data)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isValidId(withdrawalId)
+        && isAdmin()
+        && isValidZetaTradeWithdrawal(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.walletAddress == resource.data.walletAddress
+        && request.resource.data.network == resource.data.network
+        && request.resource.data.createdAt == resource.data.createdAt
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt']);
+      allow delete: if isValidId(withdrawalId) && isAdmin();
     }
 
     // --- ZETAMALL PRODUCTS ---

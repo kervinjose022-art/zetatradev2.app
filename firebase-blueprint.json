@@ -12,6 +12,7 @@
         "realBalance": { "type": "number" },
         "demoBalance": { "type": "number" },
         "totalProfit": { "type": "number" },
+        "withdrawnProfit": { "type": "number" },
         "totalLoss": { "type": "number" },
         "role": { "type": "string", "enum": ["user", "vip", "admin"] },
         "status": { "type": "string", "enum": ["active", "suspended"] },
@@ -40,6 +41,24 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "userId", "userName", "userEmail", "amount", "method", "receiptImage", "status", "createdAt"]
+    },
+    "ZetaTradeWithdrawal": {
+      "title": "ZetaTradeWithdrawal",
+      "description": "Profit withdrawal request submitted by a ZetaTrade user on days 10, 20, or 30 for admin review and payout.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "walletAddress": { "type": "string", "maxLength": 140 },
+        "network": { "type": "string", "enum": ["BEP-20"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "userName", "userEmail", "amount", "walletAddress", "network", "status", "createdAt"]
     },
     "ZetaMallProduct": {
       "title": "ZetaMallProduct",
@@ -256,6 +275,10 @@
     "/zetatrade_deposits/{depositId}": {
       "schema": { "$ref": "#/entities/ZetaTradeDeposit" },
       "description": "ZetaTrade deposit requests and payment receipt captures."
+    },
+    "/zetatrade_withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/ZetaTradeWithdrawal" },
+      "description": "ZetaTrade profit withdrawal requests with destination BEP-20 wallet addresses."
     },
     "/zetamall_products/{productId}": {
       "schema": { "$ref": "#/entities/ZetaMallProduct" },

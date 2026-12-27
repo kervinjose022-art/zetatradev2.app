@@ -28,6 +28,7 @@ import {
   resolvePlanTier,
 } from './ZetaSignalModal';
 import { ZetaPlansTable } from './ZetaPlansTable';
+import { WithdrawalCalendar3D } from './WithdrawalCalendar3D';
 import {
   formatClockWithSecondsInTimezone,
   formatCountdown,
@@ -512,6 +513,14 @@ export const XmHomeView: React.FC<XmHomeViewProps> = ({
             </button>
           </div>
         </section>
+
+        {/* 3D WITHDRAWAL CALENDAR (DAYS 10, 20 & 30) */}
+        <WithdrawalCalendar3D
+          nowMs={effectiveNowMs}
+          userTimezone={userTimezone}
+          userCountry={userCountry}
+          onWithdrawClick={() => onOpenDeposit('withdraw')}
+        />
 
         {/* PLANS & 40-DAY PROGRESS TABLE */}
         <ZetaPlansTable activePlanAmount={matchedPlan?.plan || 0} />

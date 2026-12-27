@@ -756,9 +756,9 @@ export const BrokerPlatform: React.FC = () => {
           brokerSound.playWin();
           setRealBalance(b => Math.round((b + amt) * 100) / 100);
         }}
-        onWithdrawSuccess={(amt) => {
+        onWithdrawSubmit={({ amount: amt }) => {
           brokerSound.playClick();
-          setRealBalance(b => Math.round((b - amt) * 100) / 100);
+          setRealBalance(b => Math.round(Math.max(0, b - amt) * 100) / 100);
         }}
       />
 

@@ -418,3 +418,106 @@ export function getUtcOffsetLabel(timeZone: string, date: Date = new Date()): st
   } catch {}
   return 'UTC';
 }
+
+export const WITHDRAWAL_DAYS = [10, 20, 30] as const;
+export const MIN_WITHDRAWAL_AMOUNT = 50;
+
+export const SPANISH_MONTHS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+] as const;
+
+export const SPANISH_MONTHS_SHORT = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+] as const;
+
+export interface WithdrawalScheduleInfo {
+  isWithdrawalDay: boolean;
+  todayYear: number;
+  todayMonth: number; // 1-12
+  todayDay: number;
+  nextYear: number;
+  nextMonth: number; // 1-12
+  nextDay: number;
+  nextLabel: string;
+  nextUtcMs: number;
+  remainingMs: number;
+}
+
+export function getDaysInMonth(year: number, month1To12: number): number {
+  return new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
+}
+
+export function getWithdrawalDaysForMonth(year: number, month1To12: number): number[] {
+  const daysInMonth = getDaysInMonth(year, month1To12);
+  return WITHDRAWAL_DAYS.filter((d) => d <= daysInMonth);
+}
+
+export function getWithdrawalScheduleInfo(
+  nowMs: number = Date.now(),
+  timeZone: string = MASTER_SIGNAL_TIMEZONE
+): WithdrawalScheduleInfo {
+  const safeTz = isValidIanaTimezone(timeZone) ? timeZone : MASTER_SIGNAL_TIMEZONE;
+  const parts = getTimeZoneDateParts(new Date(nowMs), safeTz);
+  const currentMonthDays = getWithdrawalDaysForMonth(parts.year, parts.month);
+  const isWithdrawalDay = currentMonthDays.includes(parts.day);
+
+  let nextYear = parts.year;
+  let nextMonth = parts.month;
+  let nextDay: number;
+
+  if (isWithdrawalDay) {
+    nextDay = parts.day;
+  } else {
+    const upcoming = currentMonthDays.find((d) => d > parts.day);
+    if (upcoming !== undefined) {
+      nextDay = upcoming;
+    } else {
+      nextMonth = parts.month === 12 ? 1 : parts.month + 1;
+      nextYear = parts.month === 12 ? parts.year + 1 : parts.year;
+      nextDay = 10;
+    }
+  }
+
+  const nextUtcMs = isWithdrawalDay
+    ? zonedWallTimeToUtcMs(parts.year, parts.month, parts.day, 23, 59, 59, safeTz)
+    : zonedWallTimeToUtcMs(nextYear, nextMonth, nextDay, 0, 0, 0, safeTz);
+
+  const remainingMs = Math.max(0, nextUtcMs - nowMs);
+  const nextLabel = `${nextDay} de ${SPANISH_MONTHS[nextMonth - 1]}`;
+
+  return {
+    isWithdrawalDay,
+    todayYear: parts.year,
+    todayMonth: parts.month,
+    todayDay: parts.day,
+    nextYear,
+    nextMonth,
+    nextDay,
+    nextLabel,
+    nextUtcMs,
+    remainingMs,
+  };
+}
+

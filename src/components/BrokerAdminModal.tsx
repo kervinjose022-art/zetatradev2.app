@@ -21,9 +21,12 @@ import {
   Eye,
   XCircle,
   RefreshCw,
+  ArrowUpCircle,
+  Copy,
+  Wallet,
 } from 'lucide-react';
 import { BrokerUser } from './BrokerAuthModal';
-import { BrokerDepositRequest } from './BrokerDepositModal';
+import { BrokerDepositRequest, BrokerWithdrawalRequest } from './BrokerDepositModal';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
@@ -41,9 +44,12 @@ interface BrokerAdminModalProps {
   isAdminSession?: boolean;
   users: BrokerUser[];
   deposits?: BrokerDepositRequest[];
+  withdrawals?: BrokerWithdrawalRequest[];
   onRefreshCloudData?: () => void;
   onApproveDeposit?: (depositId: string) => void;
   onRejectDeposit?: (depositId: string) => void;
+  onApproveWithdrawal?: (withdrawalId: string) => void;
+  onRejectWithdrawal?: (withdrawalId: string) => void;
   onUpdateUserBalance: (userId: string, newRealBalance: number) => void;
   onToggleUserStatus: (userId: string) => void;
   onDeleteUser: (userId: string) => void;
@@ -56,9 +62,12 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
   isAdminSession = false,
   users,
   deposits = [],
+  withdrawals = [],
   onRefreshCloudData,
   onApproveDeposit,
   onRejectDeposit,
+  onApproveWithdrawal,
+  onRejectWithdrawal,
   onUpdateUserBalance,
   onToggleUserStatus,
   onDeleteUser,
@@ -71,8 +80,9 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
     isVerifiedFirebaseAdmin(auth.currentUser)
   );
   const [isExpanded, setIsExpanded] = useState(true);
-  const [adminViewTab, setAdminViewTab] = useState<'users' | 'deposits'>('users');
+  const [adminViewTab, setAdminViewTab] = useState<'users' | 'deposits' | 'withdrawals'>('users');
   const [previewReceiptImage, setPreviewReceiptImage] = useState<string | null>(null);
+  const [copiedWalletId, setCopiedWalletId] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -156,13 +166,29 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
     return 0;
   });
 
+  const sortedWithdrawals = [...withdrawals].sort((a, b) => {
+    if (a.status === 'pending' && b.status !== 'pending') return -1;
+    if (a.status !== 'pending' && b.status === 'pending') return 1;
+    return 0;
+  });
+
   const totalRealCapital = users.reduce((acc, u) => acc + (u.realBalance || 0), 0);
   const totalApprovedDeposits = deposits
     .filter((d) => d.status === 'approved')
     .reduce((acc, d) => acc + (d.amount || 0), 0);
   const totalPendingDepositsCount = deposits.filter((d) => d.status === 'pending').length;
+  const totalPendingWithdrawalsCount = withdrawals.filter((w) => w.status === 'pending').length;
+  const totalApprovedWithdrawalsAmount = withdrawals
+    .filter((w) => w.status === 'approved')
+    .reduce((acc, w) => acc + (w.amount || 0), 0);
   const totalProfits = users.reduce((acc, u) => acc + (u.totalProfit || 0), 0);
   const activeUsersCount = users.filter((u) => u.status === 'active').length;
+
+  const handleCopyWallet = (id: string, address: string) => {
+    navigator.clipboard?.writeText(address);
+    setCopiedWalletId(id);
+    setTimeout(() => setCopiedWalletId(null), 2000);
+  };
 
   const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
@@ -485,12 +511,14 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                 <div className="text-lg sm:text-2xl font-black text-emerald-400 font-mono mt-0.5 tabular-nums">
                   +${totalProfits.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
-                <div className="text-[10px] text-slate-400">Acumulado 5% diario</div>
+                <div className="text-[10px] text-amber-300 font-semibold">
+                  {totalPendingWithdrawalsCount} retiro(s) pend. · ${totalApprovedWithdrawalsAmount.toFixed(0)} pagados
+                </div>
               </div>
             </div>
 
-            {/* View Switcher: Usuarios vs Comprobantes */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* View Switcher: Usuarios vs Comprobantes vs Retiros */}
+            <div className="flex items-center flex-wrap gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setAdminViewTab('users')}
@@ -515,9 +543,124 @@ export const BrokerAdminModal: React.FC<BrokerAdminModalProps> = ({
                 <Receipt className="w-4 h-4" />
                 <span>Comprobantes ({totalPendingDepositsCount})</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setAdminViewTab('withdrawals')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  adminViewTab === 'withdrawals'
+                    ? 'bg-amber-400 text-slate-950 font-black'
+                    : totalPendingWithdrawalsCount > 0
+                    ? 'bg-amber-500/15 border border-amber-500/50 text-amber-300 hover:bg-amber-500/25'
+                    : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                <ArrowUpCircle className="w-4 h-4" />
+                <span>Retiros ({totalPendingWithdrawalsCount})</span>
+              </button>
             </div>
 
-            {adminViewTab === 'deposits' ? (
+            {adminViewTab === 'withdrawals' ? (
+              <div className="flex-1 min-h-0 overflow-y-auto border border-slate-800 rounded-2xl bg-slate-950/70 p-3 sm:p-4 space-y-3">
+                {withdrawals.length === 0 ? (
+                  <div className="text-center py-12 text-slate-400 text-sm space-y-2 max-w-md mx-auto">
+                    <Wallet className="w-8 h-8 text-amber-400/70 mx-auto" />
+                    <p className="font-bold text-slate-200">
+                      No hay solicitudes de retiro registradas todavía.
+                    </p>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Todas las nuevas solicitudes de retiro enviadas los días 10, 20 y 30 aparecerán aquí con su dirección USDT BEP-20 para procesar el pago.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {sortedWithdrawals.map((wd) => (
+                      <div
+                        key={wd.id}
+                        className={`p-3.5 rounded-2xl bg-[#0b1222] border flex flex-col gap-3 ${
+                          wd.status === 'pending' ? 'border-amber-500/45' : 'border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-white text-sm truncate">{wd.userName}</div>
+                            <div className="text-[11px] text-slate-400 font-mono truncate">
+                              {wd.userEmail}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              Solicitado: {wd.createdAt}
+                              {wd.reviewedAt ? ` · Rev: ${wd.reviewedAt}` : ''}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-mono font-black text-amber-400 text-base tabular-nums">
+                              -${wd.amount.toFixed(2)} USDT
+                            </div>
+                            <span
+                              className={`inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                                wd.status === 'approved'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                  : wd.status === 'rejected'
+                                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              }`}
+                            >
+                              {wd.status === 'approved'
+                                ? 'PAGADO'
+                                : wd.status === 'rejected'
+                                ? 'RECHAZADO'
+                                : 'PENDIENTE'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="bg-slate-950/90 p-2.5 rounded-xl border border-slate-800/80 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-slate-300 font-bold flex items-center gap-1.5">
+                              <Wallet className="w-3.5 h-3.5 text-amber-400" />
+                              <span>Dirección USDT ({wd.network})</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyWallet(wd.id, wd.walletAddress)}
+                              className="flex items-center gap-1 text-amber-400 hover:text-amber-300 font-bold cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>
+                                {copiedWalletId === wd.id ? '¡Copiada!' : 'Copiar Dirección'}
+                              </span>
+                            </button>
+                          </div>
+                          <div className="font-mono text-[11px] text-amber-200 break-all select-all bg-slate-900 px-2.5 py-2 rounded-lg border border-slate-800">
+                            {wd.walletAddress}
+                          </div>
+                        </div>
+
+                        {wd.status === 'pending' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onApproveWithdrawal && onApproveWithdrawal(wd.id)}
+                              className="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Marcar Pagado</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRejectWithdrawal && onRejectWithdrawal(wd.id)}
+                              className="py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Rechazar (Reembolsar)</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : adminViewTab === 'deposits' ? (
               <div className="flex-1 min-h-0 overflow-y-auto border border-slate-800 rounded-2xl bg-slate-950/70 p-3 sm:p-4 space-y-3">
                 {deposits.length === 0 ? (
                   <div className="text-center py-12 text-slate-500 text-sm">

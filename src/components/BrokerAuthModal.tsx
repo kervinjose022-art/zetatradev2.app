@@ -28,6 +28,7 @@ export interface BrokerUser {
   demoBalance: number;
   totalProfit?: number;
   totalLoss?: number;
+  withdrawnProfit?: number;
   role: 'user' | 'vip' | 'admin';
   status: 'active' | 'suspended';
   country?: string;
